@@ -12,9 +12,16 @@ from mcp.server.fastmcp import FastMCP
 from mcp.shared.memory import create_connected_server_and_client_session
 
 from lifecoach.api import create_app
+from lifecoach.auth import current_principal
+from lifecoach.errors import UnauthenticatedError
 from lifecoach.mcp import build_server, local
 from lifecoach.mcp.server import DEFAULT_INSTRUCTIONS, DEFAULT_NAME
-from lifecoach.settings import DEFAULT_MCP_ALLOWED_HOSTS, DEFAULT_MCP_ALLOWED_ORIGINS, Settings
+from lifecoach.settings import (
+    DEFAULT_MCP_ALLOWED_HOSTS,
+    DEFAULT_MCP_ALLOWED_ORIGINS,
+    Settings,
+    get_settings,
+)
 
 HEADERS = {"Accept": "application/json, text/event-stream", "Content-Type": "application/json"}
 INITIALIZE = {
@@ -59,9 +66,23 @@ def test_ping_is_listed_read_only_and_answers_pong() -> None:
 
 def test_local_main_serves_stdio(monkeypatch: pytest.MonkeyPatch) -> None:
     calls: list[str] = []
-    monkeypatch.setattr(FastMCP, "run", lambda _self, transport: calls.append(transport))
-    local.main()
+    seen: list[str] = []
+
+    def fake_run(_self: FastMCP, transport: str) -> None:
+        calls.append(transport)
+        seen.append(current_principal().user_id)
+
+    monkeypatch.setattr(FastMCP, "run", fake_run)
+    monkeypatch.setenv("LIFECOACH_LOCAL_USER_ID", "solo")
+    get_settings.cache_clear()
+    try:
+        local.main()
+    finally:
+        get_settings.cache_clear()
     assert calls == ["stdio"]
+    assert seen == ["solo"]
+    with pytest.raises(UnauthenticatedError):
+        current_principal()
 
 
 async def _stdio_roundtrip(command: list[str]) -> tuple[str, list[str]]:

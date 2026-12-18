@@ -43,6 +43,8 @@ class Settings(BaseSettings):
     db_password: str = Field(default="", repr=False)
     database_url: str | None = Field(default=None, repr=False)
 
+    local_user_id: str = "local"
+
     mcp_allowed_hosts: list[str] = Field(default_factory=lambda: list(DEFAULT_MCP_ALLOWED_HOSTS))
     mcp_allowed_origins: list[str] = Field(
         default_factory=lambda: list(DEFAULT_MCP_ALLOWED_ORIGINS)
