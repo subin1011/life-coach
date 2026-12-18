@@ -19,7 +19,7 @@ class GoalStatus(str, Enum):
 
 
 class GoalSource(str, Enum):
-    """The store a goal lives in (ADR-0004: exactly one)."""
+    """The store a goal lives in: exactly one (docs/adr/0004-multi-store-model.md)."""
 
     CLOUD = "cloud"
     LOCAL = "local"
@@ -139,7 +139,11 @@ class Goal:
     updated_at: datetime | None = None
 
     def __post_init__(self) -> None:
-        """Reject invalid provenance and version values at construction."""
+        """Reject invalid enum, provenance, version and timestamp values at construction."""
+        _member(GoalStatus, "status", self.status)
+        _member(GoalSource, "source", self.source)
+        _member(GoalState, "state", self.state)
+        _aware("updated_at", self.updated_at)
         _schema_version(self.schema_version)
         _optional_text("origin_id", self.origin_id)
 
@@ -167,7 +171,7 @@ class Goal:
     def from_dict(cls, raw: dict[str, Any]) -> Goal:
         """Rebuild a goal from :meth:`to_dict` output.
 
-        Legacy payloads without the T03 fields load as ``source=local``,
+        Payloads written before the provenance fields existed load as ``source=local``,
         ``state=formatted``, ``schema_version=1``. Raises :class:`ModelValidationError`
         for invalid enum, version, provenance or timestamp values.
         """
@@ -181,12 +185,12 @@ class Goal:
             start_date=date.fromisoformat(raw["start_date"]),
             deadline=date.fromisoformat(raw["deadline"]),
             why=raw.get("why", ""),
-            status=GoalStatus(raw.get("status", "active")),
+            status=_enum(GoalStatus, "status", raw.get("status", "active")),
             source=_enum(GoalSource, "source", raw.get("source", "local")),
             state=_enum(GoalState, "state", raw.get("state", "formatted")),
             schema_version=_schema_version(raw.get("schema_version", 1)),
             origin_id=_optional_text("origin_id", raw.get("origin_id")),
-            updated_at=_timestamp(raw.get("updated_at")),
+            updated_at=_timestamp("updated_at", raw.get("updated_at")),
         )
 
 

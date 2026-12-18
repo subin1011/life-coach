@@ -102,3 +102,27 @@ def test_constructor_rejects_invalid_provenance(goal):
         Goal(**{**goal.__dict__, "schema_version": 9})
     with pytest.raises(ModelValidationError):
         Goal(**{**goal.__dict__, "origin_id": ""})
+
+
+def test_constructor_rejects_wrong_types_and_naive_timestamp(goal):
+    for field, value in (
+        ("source", "cloud"),
+        ("state", "draft"),
+        ("status", "active"),
+        ("updated_at", datetime(2026, 1, 2)),
+    ):
+        with pytest.raises(ModelValidationError) as caught:
+            Goal(**{**goal.__dict__, field: value})
+        assert caught.value.field == field
+
+
+def test_invalid_status_raises_typed_error(goal):
+    with pytest.raises(ModelValidationError) as caught:
+        Goal.from_dict({**goal.to_dict(), "status": "finished"})
+    assert caught.value.field == "status"
+
+
+def test_unset_optional_fields_serialise_as_null(goal):
+    raw = goal.to_dict()
+    assert raw["origin_id"] is None
+    assert raw["updated_at"] is None
