@@ -27,6 +27,8 @@ numbers, dates, validation and storage.
 - `clean-code-solid-patterns`: clean code, SOLID, design patterns.
 - `python-unit-testing`: testing standards, **100% line+branch coverage of `src/`**.
 - `python-code-review`: the review checklist; use it for every Python review.
+- `postgres-db-expert`: DB design, SQL, Postgres schema/query optimisation and psycopg access; use for
+  `db/schema.sql`, migrations, and any Postgres storage work.
 
 ## Commands
 ```bash

@@ -4,5 +4,5 @@ Each skill is a folder `<name>/SKILL.md` with `name` and `description` frontmatt
 copy an existing folder, edit the frontmatter and body, and reference it from `CLAUDE.md`.
 
 Current: python-principal-engineer, clean-code-solid-patterns, python-unit-testing,
-python-code-review, life-coach-domains.
+python-code-review, life-coach-domains, postgres-db-expert.
 Planned: fitness-coach, finance-coach, relationships-coach, weekly-review-facilitator.
