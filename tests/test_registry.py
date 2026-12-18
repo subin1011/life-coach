@@ -156,3 +156,13 @@ def test_service_module_never_touches_the_filesystem_or_sql():
         if isinstance(node, ast.ImportFrom)
     }
     assert not imported & {"os", "pathlib", "json", "shutil", "sqlalchemy", "psycopg"}
+
+
+def test_registry_validates_owner_before_any_factory_runs():
+    calls = []
+    registry = StoreRegistry(
+        {StoreKind.CLOUD: lambda owner: calls.append(owner) or FakeRepository()}
+    )
+    with pytest.raises(ValidationFailedError):
+        registry.get(StoreKind.CLOUD, Owner("../x"))
+    assert calls == []

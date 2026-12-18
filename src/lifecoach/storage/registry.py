@@ -14,7 +14,7 @@ from pathlib import Path
 from typing import Protocol
 
 from lifecoach.errors import StoreNotConfiguredError
-from lifecoach.storage.base import Repository
+from lifecoach.storage.base import Repository, validate_user_id
 from lifecoach.storage.json_files import LOCAL_USER_ID, JsonFileRepository
 
 
@@ -45,8 +45,6 @@ class LocalOwner:
     user_id: str = LOCAL_USER_ID
 
 
-# Every factory must validate ``owner.user_id`` before using it in a path or query
-# (``JsonFileRepository`` does this for the local store).
 RepositoryFactory = Callable[[StoreOwner], Repository]
 
 
@@ -78,8 +76,11 @@ class StoreRegistry:
     def get(self, kind: StoreKind, owner: StoreOwner) -> Repository:
         """Repository for ``kind`` scoped to ``owner``.
 
-        Raises :class:`StoreNotConfiguredError` when ``kind`` has no factory.
+        The owner's id is validated here once, for every backend. Raises
+        :class:`StoreNotConfiguredError` when ``kind`` has no factory and
+        :class:`ValidationFailedError` when the id is unsafe.
         """
+        validate_user_id(owner.user_id)
         factory = self._factories.get(kind)
         if factory is None:
             raise StoreNotConfiguredError(f"The {kind.value} store is not configured.")

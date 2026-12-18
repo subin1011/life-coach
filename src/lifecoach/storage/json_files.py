@@ -3,16 +3,13 @@
 from __future__ import annotations
 
 import json
-import re
 from pathlib import Path
 from typing import Any
 
-from lifecoach.errors import ValidationFailedError
 from lifecoach.models import CheckIn, Goal
-from lifecoach.storage.base import Repository
+from lifecoach.storage.base import Repository, validate_user_id
 
 LOCAL_USER_ID = "local"
-_SAFE_USER_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$")
 
 
 class JsonFileRepository(Repository):
@@ -23,8 +20,7 @@ class JsonFileRepository(Repository):
 
         Raises :class:`ValidationFailedError` when ``user_id`` could escape its own folder.
         """
-        if not _SAFE_USER_ID.fullmatch(user_id):
-            raise ValidationFailedError(["user_id must be 1-128 letters, digits, '_' or '-'."])
+        validate_user_id(user_id)
         self._dir = root / "users" / user_id
 
     def save_goal(self, goal: Goal) -> None:
