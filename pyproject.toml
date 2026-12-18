@@ -56,6 +56,9 @@ files = ["src"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+markers = [
+    "integration: needs a throwaway PostgreSQL (set LIFECOACH_TEST_DATABASE_URL); skipped otherwise",
+]
 addopts = "--cov=lifecoach --cov-branch --cov-report=term-missing --cov-fail-under=100"
 
 [tool.coverage.run]
