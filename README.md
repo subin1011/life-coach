@@ -24,3 +24,16 @@ Custom life domains: drop a JSON file in `userdata/domains/` (see
 See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) and the shared AI guidance in
 [AGENTS.md](AGENTS.md). [CLAUDE.md](CLAUDE.md) and `.github/copilot-instructions.md` are
 model-specific entry points to that shared guidance.
+
+## Web framework and environments
+
+The app is built on **FastAPI** (HTTP API) with **SQLAlchemy 2 + Alembic** on **PostgreSQL**
+(psycopg 3) and **pydantic-settings** for config. The existing CLI and the `Repository` port stay
+as they are; the Postgres repository will plug in behind the same port.
+
+- Environments: `local`, `staging`, `production`, selected with `LIFECOACH_ENV`. Only `local` is
+  enabled; the others fail fast with a clear error until they are provisioned.
+- Setup: `cp .env.example .env`, fill in the DB user/password (git-ignored), then
+  `make db-upgrade` and `make run` (http://127.0.0.1:8000/health, `/health/db`, `/docs`).
+- Local database `lifecoach_local` lives in the Docker Postgres container on 127.0.0.1:5432.
+- Migrations: `migrations/` (Alembic); the baseline applies `db/schema.sql`.

@@ -1,6 +1,6 @@
 PY := .venv/bin/python
 
-.PHONY: setup lint format typecheck test check
+.PHONY: setup lint format typecheck test check run db-upgrade db-downgrade
 setup:
 	python3 -m venv .venv && $(PY) -m pip install -e ".[dev]"
 lint:
@@ -12,3 +12,12 @@ typecheck:
 test:
 	$(PY) -m pytest
 check: lint typecheck test
+
+run:
+	$(PY) -m uvicorn lifecoach.api:create_app --factory --reload --port 8000
+
+db-upgrade:
+	$(PY) -m alembic upgrade head
+
+db-downgrade:
+	$(PY) -m alembic downgrade -1
