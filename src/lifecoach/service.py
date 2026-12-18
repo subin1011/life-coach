@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import math
-import uuid
 from collections.abc import Callable
 from dataclasses import dataclass, replace
 from datetime import date
@@ -23,6 +22,7 @@ from lifecoach.errors import GoalNotFormattedError, NotFoundError, ValidationFai
 from lifecoach.frameworks import progress
 from lifecoach.frameworks.breakdown import milestones
 from lifecoach.frameworks.smart import validate_goal
+from lifecoach.ids import new_ulid
 from lifecoach.models import CheckIn, Domain, Goal, GoalState, GoalStatus
 from lifecoach.storage import Repository
 
@@ -42,10 +42,6 @@ class GoalSpec:
     why: str = ""
 
 
-def _new_id() -> str:
-    return uuid.uuid4().hex[:8]
-
-
 class CoachService:
     """Use-cases. Time and id generation are injected so behaviour is deterministic."""
 
@@ -54,7 +50,7 @@ class CoachService:
         repo: Repository,
         domains: DomainRegistry,
         today: Callable[[], date] = date.today,
-        new_id: Callable[[], str] = _new_id,
+        new_id: Callable[[], str] = new_ulid,
     ) -> None:
         """Wire collaborators."""
         self._repo = repo

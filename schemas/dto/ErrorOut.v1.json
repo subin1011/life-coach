@@ -9,7 +9,8 @@
         "VALIDATION_FAILED",
         "RATE_LIMITED",
         "CONFLICT",
-        "UNAUTHENTICATED"
+        "UNAUTHENTICATED",
+        "STORE_NOT_CONFIGURED"
       ],
       "title": "ErrorCode",
       "type": "string"

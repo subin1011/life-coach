@@ -11,7 +11,7 @@ from lifecoach.domains import DomainRegistry
 from lifecoach.dto import ProgressOut
 from lifecoach.errors import CoachError
 from lifecoach.service import CoachService, GoalSpec
-from lifecoach.storage import JsonFileRepository
+from lifecoach.storage import LocalOwner, StoreKind, StoreRegistry
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -54,7 +54,8 @@ def main(argv: Sequence[str] | None = None, service: CoachService | None = None)
     args = build_parser().parse_args(argv)
     if service is None:
         root = data_dir()
-        service = CoachService(JsonFileRepository(root), DomainRegistry(root / "domains"))
+        repo = StoreRegistry.for_local(root).get(StoreKind.LOCAL, LocalOwner())
+        service = CoachService(repo, DomainRegistry(root / "domains"))
     try:
         return _dispatch(args, service)
     except CoachError as error:

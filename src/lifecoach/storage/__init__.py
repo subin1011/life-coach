@@ -2,5 +2,22 @@
 
 from lifecoach.storage.base import Repository
 from lifecoach.storage.json_files import JsonFileRepository
+from lifecoach.storage.registry import (
+    LocalOwner,
+    RepositoryFactory,
+    StoreKind,
+    StoreOwner,
+    StoreRegistry,
+    local_factory,
+)
 
-__all__ = ["JsonFileRepository", "Repository"]
+__all__ = [
+    "JsonFileRepository",
+    "LocalOwner",
+    "Repository",
+    "RepositoryFactory",
+    "StoreKind",
+    "StoreOwner",
+    "StoreRegistry",
+    "local_factory",
+]
