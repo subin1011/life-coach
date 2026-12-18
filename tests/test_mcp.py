@@ -1,0 +1,105 @@
+import asyncio
+import sys
+from typing import Any
+
+import pytest
+from fastapi.testclient import TestClient
+from mcp import ClientSession, StdioServerParameters
+from mcp.client.stdio import stdio_client
+from mcp.server.fastmcp import FastMCP
+from mcp.shared.memory import create_connected_server_and_client_session
+
+from lifecoach.api import create_app
+from lifecoach.mcp import build_server, local
+from lifecoach.mcp.server import DEFAULT_INSTRUCTIONS, DEFAULT_NAME
+from lifecoach.settings import DEFAULT_MCP_ALLOWED_HOSTS, Settings
+
+HEADERS = {"Accept": "application/json, text/event-stream", "Content-Type": "application/json"}
+INITIALIZE = {
+    "jsonrpc": "2.0",
+    "id": 1,
+    "method": "initialize",
+    "params": {
+        "protocolVersion": "2025-06-18",
+        "capabilities": {},
+        "clientInfo": {"name": "test", "version": "0"},
+    },
+}
+
+
+async def _ping_over_memory(server: FastMCP) -> tuple[Any, Any, Any]:
+    async with create_connected_server_and_client_session(server._mcp_server) as client:  # noqa: SLF001
+        tools = await client.list_tools()
+        result = await client.call_tool("ping", {})
+        return client.get_server_capabilities(), tools, result
+
+
+def test_build_server_defaults() -> None:
+    server = build_server()
+    assert server.name == DEFAULT_NAME
+    assert server.instructions == DEFAULT_INSTRUCTIONS
+
+
+def test_build_server_accepts_name_and_instructions() -> None:
+    server = build_server("custom", "be kind")
+    assert (server.name, server.instructions) == ("custom", "be kind")
+
+
+def test_ping_is_listed_read_only_and_answers_pong() -> None:
+    _, tools, result = asyncio.run(_ping_over_memory(build_server()))
+    assert [t.name for t in tools.tools] == ["ping"]
+    annotations = tools.tools[0].annotations
+    assert annotations is not None
+    assert (annotations.readOnlyHint, annotations.openWorldHint) == (True, False)
+    assert result.isError is False
+    assert result.content[0].text == "pong"
+
+
+def test_local_main_serves_stdio(monkeypatch: pytest.MonkeyPatch) -> None:
+    calls: list[str] = []
+    monkeypatch.setattr(FastMCP, "run", lambda _self, transport: calls.append(transport))
+    local.main()
+    assert calls == ["stdio"]
+
+
+async def _stdio_roundtrip(command: list[str]) -> tuple[str, list[str]]:
+    params = StdioServerParameters(command=command[0], args=command[1:])
+    async with stdio_client(params) as (read, write), ClientSession(read, write) as session:
+        init = await session.initialize()
+        tools = await session.list_tools()
+        return init.serverInfo.name, [t.name for t in tools.tools]
+
+
+def test_local_module_answers_initialize_and_tools_list_over_stdio() -> None:
+    name, tools = asyncio.run(
+        asyncio.wait_for(_stdio_roundtrip([sys.executable, "-m", "lifecoach.mcp.local"]), 60)
+    )
+    assert (name, tools) == (local.LOCAL_NAME, ["ping"])
+
+
+def _settings(**overrides: Any) -> Settings:
+    return Settings(_env_file=None, mcp_allowed_hosts=["testserver"], **overrides)  # type: ignore[call-arg]
+
+
+def test_http_mcp_answers_initialize_without_redirect() -> None:
+    with TestClient(create_app(_settings())) as client:
+        response = client.post("/mcp", json=INITIALIZE, headers=HEADERS, follow_redirects=False)
+    assert response.status_code == 200
+    assert '"name":"lifecoach"' in response.text
+
+
+def test_http_mcp_rejects_unlisted_host() -> None:
+    with TestClient(create_app(_settings()), base_url="http://evil.example") as client:
+        response = client.post("/mcp", json=INITIALIZE, headers=HEADERS)
+    assert response.status_code == 421
+
+
+def test_existing_routes_still_win_over_the_mcp_mount() -> None:
+    with TestClient(create_app(_settings())) as client:
+        assert client.get("/health").json() == {"status": "ok", "environment": "local"}
+
+
+def test_default_allowed_hosts_are_loopback_only() -> None:
+    defaults = Settings(_env_file=None).mcp_allowed_hosts  # type: ignore[call-arg]
+    assert defaults == list(DEFAULT_MCP_ALLOWED_HOSTS)
+    assert {h.rsplit(":", 1)[0] for h in defaults} == {"127.0.0.1", "localhost", "[::1]"}

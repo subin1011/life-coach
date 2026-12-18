@@ -37,3 +37,6 @@ as they are; the Postgres repository will plug in behind the same port.
   `make db-upgrade` and `make run` (http://127.0.0.1:8000/health, `/health/db`, `/docs`).
 - Local database `lifecoach_local` lives in the Docker Postgres container on 127.0.0.1:5432.
 - Migrations: `migrations/` (Alembic); the baseline applies `db/schema.sql`.
+- MCP: requires Python 3.10+ (MCP SDK). `lifecoach-mcp-local` (or `python -m lifecoach.mcp.local`)
+  serves a stdio MCP server; the API mounts streamable HTTP at `/mcp`. Only a `ping` tool exists
+  so far. Set `LIFECOACH_MCP_ALLOWED_HOSTS` when serving under a non-loopback hostname.

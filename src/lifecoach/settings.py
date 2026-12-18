@@ -20,6 +20,8 @@ class Environment(str, Enum):
 
 
 # Only local is wired up for now; staging/production are declared so config is ready for them.
+DEFAULT_MCP_ALLOWED_HOSTS = ("127.0.0.1:*", "localhost:*", "[::1]:*")
+
 ENABLED_ENVIRONMENTS = frozenset({Environment.LOCAL})
 
 
@@ -40,6 +42,8 @@ class Settings(BaseSettings):
     db_user: str = "lifecoach"
     db_password: str = Field(default="", repr=False)
     database_url: Optional[str] = Field(default=None, repr=False)  # noqa: UP045  (pydantic needs runtime types on py39)
+
+    mcp_allowed_hosts: list[str] = Field(default_factory=lambda: list(DEFAULT_MCP_ALLOWED_HOSTS))
 
     @property
     def sqlalchemy_url(self) -> str:

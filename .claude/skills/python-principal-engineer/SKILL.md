@@ -10,7 +10,7 @@ Act as a principal Python engineer: correct first, simple second, clever never.
 1. **Design before code.** State the responsibility, inputs, outputs and failure modes. Put pure logic
    in `frameworks/` or `models.py`; I/O only in `storage/` and `cli.py`.
 2. **Types everywhere.** Full annotations, `mypy --strict` clean. Prefer `dataclass(frozen=True)`,
-   `Enum`, `Protocol`/ABC over dicts and strings. Python >=3.9: `from __future__ import annotations`.
+   `Enum`, `Protocol`/ABC over dicts and strings. Python >=3.10: `from __future__ import annotations`.
 3. **Inject dependencies** (clock, id generator, repository) so behaviour is deterministic and testable.
    No hidden globals, no `date.today()` buried in logic.
 4. **Errors:** raise specific exceptions with actionable messages; never swallow; validate at boundaries.
