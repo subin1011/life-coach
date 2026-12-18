@@ -4,7 +4,6 @@ from __future__ import annotations
 
 from enum import Enum
 from functools import lru_cache
-from typing import Optional
 
 from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -19,9 +18,10 @@ class Environment(str, Enum):
     PRODUCTION = "production"
 
 
-# Only local is wired up for now; staging/production are declared so config is ready for them.
 DEFAULT_MCP_ALLOWED_HOSTS = ("127.0.0.1:*", "localhost:*", "[::1]:*")
+DEFAULT_MCP_ALLOWED_ORIGINS = ("http://127.0.0.1:*", "http://localhost:*", "http://[::1]:*")
 
+# Only local is wired up for now; staging/production are declared so config is ready for them.
 ENABLED_ENVIRONMENTS = frozenset({Environment.LOCAL})
 
 
@@ -41,9 +41,12 @@ class Settings(BaseSettings):
     db_name: str = "lifecoach_local"
     db_user: str = "lifecoach"
     db_password: str = Field(default="", repr=False)
-    database_url: Optional[str] = Field(default=None, repr=False)  # noqa: UP045  (pydantic needs runtime types on py39)
+    database_url: str | None = Field(default=None, repr=False)
 
     mcp_allowed_hosts: list[str] = Field(default_factory=lambda: list(DEFAULT_MCP_ALLOWED_HOSTS))
+    mcp_allowed_origins: list[str] = Field(
+        default_factory=lambda: list(DEFAULT_MCP_ALLOWED_ORIGINS)
+    )
 
     @property
     def sqlalchemy_url(self) -> str:

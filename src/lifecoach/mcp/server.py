@@ -21,6 +21,7 @@ def build_server(
     instructions: str = DEFAULT_INSTRUCTIONS,
     *,
     allowed_hosts: list[str] | None = None,
+    allowed_origins: list[str] | None = None,
 ) -> FastMCP:
     """Build a FastMCP server with the shared tool set.
 
@@ -29,12 +30,16 @@ def build_server(
         instructions: Guidance for the host model, reported during ``initialize``.
         allowed_hosts: Host headers accepted over HTTP (DNS-rebinding protection). ``None``
             keeps the SDK default, which only trusts loopback hosts.
+        allowed_origins: ``Origin`` headers accepted over HTTP (browser clients). Requests with
+            an unlisted Origin are rejected; ``None`` or empty means no browser origin is allowed.
 
     Returns:
         A server whose streamable-HTTP app answers at ``/mcp`` (see ``MCP_PATH``).
     """
     security = (
-        TransportSecuritySettings(allowed_hosts=allowed_hosts, allowed_origins=[])
+        TransportSecuritySettings(
+            allowed_hosts=allowed_hosts, allowed_origins=allowed_origins or []
+        )
         if allowed_hosts is not None
         else None
     )

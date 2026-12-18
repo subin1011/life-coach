@@ -18,7 +18,9 @@ from lifecoach.settings import Settings, get_settings
 def create_app(settings: Settings | None = None) -> FastAPI:
     """Build the app. ``settings`` is injectable for tests."""
     active = settings or get_settings()
-    mcp_server = build_server(allowed_hosts=active.mcp_allowed_hosts)
+    mcp_server = build_server(
+        allowed_hosts=active.mcp_allowed_hosts, allowed_origins=active.mcp_allowed_origins
+    )
 
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
@@ -37,7 +39,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         session.execute(text("SELECT 1"))
         return {"status": "ok"}
 
+    # NOTE: /mcp is unauthenticated until T10 (OAuth); apply auth to /mcp only, not this catch-all.
     # Mount last, at the root: Starlette's Mount("/mcp") would 307-redirect "/mcp" to "/mcp/",
-    # which POST clients may not follow. Routes registered above take precedence.
+    # which POST clients may not follow. Trade-off: unknown paths 404 from the sub-app.
+    # Routes registered above take precedence.
     app.mount("/", mcp_server.streamable_http_app())
     return app

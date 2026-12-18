@@ -39,4 +39,4 @@ as they are; the Postgres repository will plug in behind the same port.
 - Migrations: `migrations/` (Alembic); the baseline applies `db/schema.sql`.
 - MCP: requires Python 3.10+ (MCP SDK). `lifecoach-mcp-local` (or `python -m lifecoach.mcp.local`)
   serves a stdio MCP server; the API mounts streamable HTTP at `/mcp`. Only a `ping` tool exists
-  so far. Set `LIFECOACH_MCP_ALLOWED_HOSTS` when serving under a non-loopback hostname.
+  so far; `/mcp` is unauthenticated until the OAuth task lands, so do not expose it publicly. Set `LIFECOACH_MCP_ALLOWED_HOSTS` when serving under a non-loopback hostname.

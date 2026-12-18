@@ -1,4 +1,6 @@
 import asyncio
+import json
+import os
 import sys
 from typing import Any
 
@@ -12,7 +14,7 @@ from mcp.shared.memory import create_connected_server_and_client_session
 from lifecoach.api import create_app
 from lifecoach.mcp import build_server, local
 from lifecoach.mcp.server import DEFAULT_INSTRUCTIONS, DEFAULT_NAME
-from lifecoach.settings import DEFAULT_MCP_ALLOWED_HOSTS, Settings
+from lifecoach.settings import DEFAULT_MCP_ALLOWED_HOSTS, DEFAULT_MCP_ALLOWED_ORIGINS, Settings
 
 HEADERS = {"Accept": "application/json, text/event-stream", "Content-Type": "application/json"}
 INITIALIZE = {
@@ -63,7 +65,7 @@ def test_local_main_serves_stdio(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 async def _stdio_roundtrip(command: list[str]) -> tuple[str, list[str]]:
-    params = StdioServerParameters(command=command[0], args=command[1:])
+    params = StdioServerParameters(command=command[0], args=command[1:], env=dict(os.environ))
     async with stdio_client(params) as (read, write), ClientSession(read, write) as session:
         init = await session.initialize()
         tools = await session.list_tools()
@@ -85,7 +87,8 @@ def test_http_mcp_answers_initialize_without_redirect() -> None:
     with TestClient(create_app(_settings())) as client:
         response = client.post("/mcp", json=INITIALIZE, headers=HEADERS, follow_redirects=False)
     assert response.status_code == 200
-    assert '"name":"lifecoach"' in response.text
+    data = next(ln for ln in response.text.splitlines() if ln.startswith("data:"))
+    assert json.loads(data[5:])["result"]["serverInfo"]["name"] == DEFAULT_NAME
 
 
 def test_http_mcp_rejects_unlisted_host() -> None:
@@ -103,3 +106,25 @@ def test_default_allowed_hosts_are_loopback_only() -> None:
     defaults = Settings(_env_file=None).mcp_allowed_hosts  # type: ignore[call-arg]
     assert defaults == list(DEFAULT_MCP_ALLOWED_HOSTS)
     assert {h.rsplit(":", 1)[0] for h in defaults} == {"127.0.0.1", "localhost", "[::1]"}
+
+
+def test_http_mcp_allows_loopback_origin_and_rejects_others() -> None:
+    with TestClient(create_app(_settings())) as client:
+        ok = client.post(
+            "/mcp", json=INITIALIZE, headers={**HEADERS, "Origin": "http://localhost:6274"}
+        )
+        bad = client.post(
+            "/mcp", json=INITIALIZE, headers={**HEADERS, "Origin": "http://evil.example"}
+        )
+    assert (ok.status_code, bad.status_code) == (200, 403)
+
+
+def test_trailing_slash_redirects_to_the_mcp_endpoint() -> None:
+    with TestClient(create_app(_settings())) as client:
+        response = client.post("/mcp/", json=INITIALIZE, headers=HEADERS, follow_redirects=False)
+    assert (response.status_code, response.headers["location"].endswith("/mcp")) == (307, True)
+
+
+def test_default_allowed_origins_are_loopback_only() -> None:
+    origins = Settings(_env_file=None).mcp_allowed_origins  # type: ignore[call-arg]
+    assert origins == list(DEFAULT_MCP_ALLOWED_ORIGINS)
