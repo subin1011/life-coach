@@ -74,18 +74,25 @@ def _optional_text(field: str, value: Any) -> str | None:
     return value
 
 
-def _timestamp(value: Any) -> datetime | None:
+def _aware(field: str, value: datetime | None) -> datetime | None:
+    if value is not None and value.tzinfo is None:
+        raise ModelValidationError(field, "must include a UTC offset")
+    return value
+
+
+def _timestamp(field: str, value: Any) -> datetime | None:
     if value is None:
         return None
     try:
         parsed = datetime.fromisoformat(value)
     except (TypeError, ValueError):
-        raise ModelValidationError(
-            "updated_at", f"{value!r} is not an ISO-8601 timestamp"
-        ) from None
-    if parsed.tzinfo is None:
-        raise ModelValidationError("updated_at", "must include a UTC offset")
-    return parsed
+        raise ModelValidationError(field, f"{value!r} is not an ISO-8601 timestamp") from None
+    return _aware(field, parsed)
+
+
+def _member(kind: type[Enum], field: str, value: Any) -> None:
+    if not isinstance(value, kind):
+        raise ModelValidationError(field, f"{value!r} is not a {kind.__name__}")
 
 
 class Pace(str, Enum):
