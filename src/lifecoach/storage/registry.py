@@ -1,8 +1,9 @@
 """Store registry: the one place that turns (store kind, caller) into a user-scoped repository.
 
 The service layer receives a :class:`~lifecoach.storage.base.Repository` and never a path or
-DSN. A store with no registered factory (the cloud store until T08) raises
-:class:`~lifecoach.errors.StoreNotConfiguredError` instead of crashing.
+DSN. A store with no registered factory (the cloud store until a database is configured) raises
+:class:`~lifecoach.errors.StoreNotConfiguredError` instead of crashing. Enable the cloud store with
+``registry.register(StoreKind.CLOUD, postgres_factory(sessions))``.
 """
 
 from __future__ import annotations

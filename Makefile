@@ -10,7 +10,12 @@ format:
 typecheck:
 	$(PY) -m mypy
 test:
+ifdef LIFECOACH_TEST_DATABASE_URL
 	$(PY) -m pytest
+else
+	@echo "LIFECOACH_TEST_DATABASE_URL unset: integration tests skip and storage/postgres.py is left out of coverage."
+	$(PY) -m pytest --cov-config=.coveragerc.nodb
+endif
 check: lint typecheck test
 
 schemas:

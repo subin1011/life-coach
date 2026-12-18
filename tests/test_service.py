@@ -128,3 +128,9 @@ def test_weekly_review_unknown_domain_is_not_found(service):
 def _saved(service):
     add(service)
     return service._repo.list_goals()[0]
+
+
+def test_add_goal_reports_the_goal_as_stored(service):
+    created = add(service)
+    assert created.updated_at is not None
+    assert created.updated_at == service._repo.list_goals()[0].updated_at

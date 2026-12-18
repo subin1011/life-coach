@@ -2,25 +2,21 @@
 
 from __future__ import annotations
 
-import os
 import subprocess
-import sys
 import uuid
 from collections.abc import Iterator
 from contextlib import contextmanager
 from datetime import datetime, timezone
-from pathlib import Path
 from typing import Any
 
 import psycopg
 import pytest
 from psycopg import errors
-from sqlalchemy.engine import make_url
+
+from pg_support import ADMIN_URL, ROOT, alembic, database_url, throwaway_database
 
 pytestmark = pytest.mark.integration
 
-ROOT = Path(__file__).resolve().parents[1]
-ADMIN_URL = os.environ.get("LIFECOACH_TEST_DATABASE_URL")
 USER_TABLES = ("users", "domains", "goals", "check_ins", "reminders", "audit_log")
 A, B = uuid.uuid4(), uuid.uuid4()
 BASE = datetime(2026, 1, 1, tzinfo=timezone.utc)
@@ -53,40 +49,8 @@ SNAPSHOT_QUERIES = {
 }
 
 
-def _database_url(name: str, driver: str) -> str:
-    assert ADMIN_URL
-    return make_url(ADMIN_URL).set(drivername=driver, database=name).render_as_string(False)
-
-
-@contextmanager
-def throwaway_database() -> Iterator[str]:
-    """Create an empty database, yield its name, and drop it afterwards."""
-    if ADMIN_URL is None:
-        pytest.skip("LIFECOACH_TEST_DATABASE_URL is not set; no throwaway PostgreSQL available")
-    name = f"lc_test_{uuid.uuid4().hex[:12]}"
-    with psycopg.connect(ADMIN_URL, autocommit=True) as admin:
-        admin.execute(f'CREATE DATABASE "{name}"')
-        try:
-            yield name
-        finally:
-            admin.execute(f'DROP DATABASE "{name}" WITH (FORCE)')
-
-
-def alembic(name: str, *args: str) -> None:
-    """Run alembic against database ``name`` in a subprocess (env.py reads the URL from env)."""
-    env = {**os.environ, "LIFECOACH_DATABASE_URL": _database_url(name, "postgresql+psycopg")}
-    subprocess.run(
-        [sys.executable, "-m", "alembic", *args],
-        cwd=ROOT,
-        env=env,
-        check=True,
-        capture_output=True,
-        text=True,
-    )
-
-
 def connect(name: str) -> psycopg.Connection[tuple[Any, ...]]:
-    return psycopg.connect(_database_url(name, "postgresql"))
+    return psycopg.connect(database_url(name, "postgresql"))
 
 
 def snapshot(name: str) -> dict[str, list[tuple[Any, ...]]]:

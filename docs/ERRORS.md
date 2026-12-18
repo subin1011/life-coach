@@ -8,13 +8,13 @@ rename or reuse one, only add.
 | Code | Exception | Meaning | Raised today by |
 | --- | --- | --- | --- |
 | `GOAL_NOT_FORMATTED` | `GoalNotFormattedError` | Goal state is not `formatted` | `check_in` on a draft/archived goal (central gate: T25) |
-| `NOT_FOUND` | `NotFoundError` | Goal or domain missing, or not visible to the caller | `add_goal` (domain), `check_in` (goal), `weekly_review` (domain) |
+| `NOT_FOUND` | `NotFoundError` | Goal or domain missing, or not visible to the caller | `add_goal` (domain), `check_in` (goal), `weekly_review` (domain), `Repository.add_check_in` / `save_goal` (unknown goal) |
 | `VALIDATION_FAILED` | `ValidationFailedError` | Input is invalid, e.g. a goal that is not SMART; `issues` lists each problem | `add_goal` |
 | `FORBIDDEN` | `ForbiddenError` | Authenticated but not allowed | reserved: auth scopes (T09, T10) |
 | `UNAUTHENTICATED` | `UnauthenticatedError` | No valid credentials | reserved: OAuth (T10) |
 | `RATE_LIMITED` | `RateLimitedError` | Usage limit exceeded | reserved: limits (T13) |
-| `STORE_NOT_CONFIGURED` | `StoreNotConfiguredError` | The requested store (e.g. cloud) has no backend configured | `StoreRegistry.get` for an unregistered kind (cloud until T08) |
-| `CONFLICT` | `ConflictError` | Stale version or duplicate write | reserved: idempotency/concurrency (T18) |
+| `STORE_NOT_CONFIGURED` | `StoreNotConfiguredError` | The requested store (e.g. cloud) has no backend configured | `StoreRegistry.get` for an unregistered kind (cloud until `postgres_factory` is registered) |
+| `CONFLICT` | `ConflictError` | Stale version or duplicate write | `Repository.save_goal`: stale `updated_at`, or an id that already exists (T08); idempotency keys follow in T18 |
 
 Reserved codes have no service path yet; a test proves each maps to its code and the wire shape.
 

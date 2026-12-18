@@ -79,8 +79,7 @@ class CoachService:
         issues = validate_goal(goal, self._today())
         if issues:
             raise ValidationFailedError(issues)
-        self._repo.save_goal(goal)
-        return goal_out(goal)
+        return goal_out(self._repo.save_goal(goal))
 
     def check_in(self, goal_id: str, value: float, note: str = "") -> CheckInOut:
         """Record progress; marks the goal done when the target is reached.

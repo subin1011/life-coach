@@ -1,0 +1,7 @@
+# Used by `make test` when LIFECOACH_TEST_DATABASE_URL is unset: PostgresRepository can only be
+# exercised against a real PostgreSQL, so it is left out of the gate instead of failing it.
+# CI and `make check` with the variable set measure it (and keep the 100% gate).
+[run]
+source = src/lifecoach
+branch = true
+omit = src/lifecoach/storage/postgres.py

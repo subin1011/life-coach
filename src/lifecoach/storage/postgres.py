@@ -1,0 +1,242 @@
+"""PostgreSQL repository: the cloud store behind the :class:`Repository` port.
+
+Every method runs in one transaction that first drops to the non-owner ``lifecoach_app`` role and
+sets ``app.user_id`` transaction-locally, so Row Level Security (migration 0002) scopes every
+statement to the caller even if the connection was opened as the table owner. Queries are built
+with SQLAlchemy Core constructs and bound parameters only, never string assembly.
+
+Milestones are not stored: they are a pure function of the goal (see
+``lifecoach.frameworks.breakdown``), so persisting them would add a second source of truth.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
+from dataclasses import replace
+from datetime import datetime
+from uuid import UUID
+
+from sqlalchemy import (
+    BigInteger,
+    Column,
+    Date,
+    DateTime,
+    Double,
+    Integer,
+    MetaData,
+    Row,
+    Table,
+    Text,
+    Uuid,
+    func,
+    insert,
+    select,
+    update,
+)
+from sqlalchemy.dialects.postgresql import insert as pg_insert
+from sqlalchemy.orm import Session, sessionmaker
+
+from lifecoach.errors import ConflictError, NotFoundError, ValidationFailedError
+from lifecoach.models import CheckIn, Goal, GoalSource, GoalState, GoalStatus
+from lifecoach.storage.base import Repository, check_version, next_version
+from lifecoach.storage.json_files import utc_now
+from lifecoach.storage.registry import RepositoryFactory, StoreOwner
+
+APP_ROLE = "lifecoach_app"
+
+_metadata = MetaData()
+
+# Mirrors db/schema.sql; tests/test_postgres_storage.py fails when the two drift apart.
+GOALS = Table(
+    "goals",
+    _metadata,
+    Column("id", Text, primary_key=True),
+    Column("user_id", Uuid, nullable=False),
+    Column("domain_key", Text, nullable=False),
+    Column("title", Text, nullable=False),
+    Column("unit", Text, nullable=False),
+    Column("start_value", Double, nullable=False),
+    Column("target_value", Double, nullable=False),
+    Column("start_date", Date, nullable=False),
+    Column("deadline", Date, nullable=False),
+    Column("why", Text, nullable=False),
+    Column("status", Text, nullable=False),
+    Column("source", Text, nullable=False),
+    Column("state", Text, nullable=False),
+    Column("schema_version", Integer, nullable=False),
+    Column("origin_id", Text),
+    Column("updated_at", DateTime(timezone=True), nullable=False),
+)
+
+CHECK_INS = Table(
+    "check_ins",
+    _metadata,
+    Column("id", BigInteger, primary_key=True),
+    Column("user_id", Uuid, nullable=False),
+    Column("goal_id", Text, nullable=False),
+    Column("on_date", Date, nullable=False),
+    Column("value", Double, nullable=False),
+    Column("note", Text, nullable=False),
+)
+
+
+class PostgresRepository(Repository):
+    """Goals and check-ins of one user in PostgreSQL, isolated by Row Level Security."""
+
+    def __init__(
+        self,
+        sessions: sessionmaker[Session],
+        user_id: UUID,
+        clock: Callable[[], datetime] = utc_now,
+        role: str = APP_ROLE,
+    ) -> None:
+        """Bind to ``sessions`` for ``user_id``.
+
+        ``clock`` stamps version tokens; ``role`` is the non-owner role every transaction
+        switches to. No connection is opened until the first call.
+        """
+        self._sessions = sessions
+        self._user_id = user_id
+        self._clock = clock
+        self._role = role
+
+    def save_goal(self, goal: Goal) -> Goal:
+        """Create or update a goal under a row lock; see :meth:`Repository.save_goal`."""
+        with self._transaction() as session:
+            stored = session.execute(
+                select(GOALS.c.updated_at)
+                .where(GOALS.c.id == goal.id, GOALS.c.user_id == self._user_id)
+                .with_for_update()
+            ).scalar_one_or_none()
+            check_version(
+                goal.id, exists=stored is not None, stored=stored, expected=goal.updated_at
+            )
+            version = next_version(stored, self._clock())
+            values = _goal_values(goal, version)
+            if stored is None:
+                self._insert_goal(session, goal.id, values)
+            else:
+                session.execute(
+                    update(GOALS)
+                    .where(GOALS.c.id == goal.id, GOALS.c.user_id == self._user_id)
+                    .values(**values)
+                )
+        return replace(goal, source=GoalSource.CLOUD, updated_at=version)
+
+    def list_goals(self) -> list[Goal]:
+        """All of the user's goals, oldest first (ULID order)."""
+        with self._transaction() as session:
+            rows = session.execute(
+                select(GOALS).where(GOALS.c.user_id == self._user_id).order_by(GOALS.c.id)
+            ).all()
+        return [_goal_from_row(row) for row in rows]
+
+    def add_check_in(self, check_in: CheckIn) -> None:
+        """Append a check-in to one of the user's goals."""
+        with self._transaction() as session:
+            owned = session.execute(
+                select(GOALS.c.id).where(
+                    GOALS.c.id == check_in.goal_id, GOALS.c.user_id == self._user_id
+                )
+            ).first()
+            if owned is None:
+                raise NotFoundError(f"No goal with id '{check_in.goal_id}'")
+            session.execute(
+                insert(CHECK_INS).values(
+                    user_id=self._user_id,
+                    goal_id=check_in.goal_id,
+                    on_date=check_in.on,
+                    value=check_in.value,
+                    note=check_in.note,
+                )
+            )
+
+    def list_check_ins(self, goal_id: str | None = None) -> list[CheckIn]:
+        """The user's check-ins by date (then arrival), optionally for one goal."""
+        query = select(CHECK_INS).where(CHECK_INS.c.user_id == self._user_id)
+        if goal_id is not None:
+            query = query.where(CHECK_INS.c.goal_id == goal_id)
+        with self._transaction() as session:
+            rows = session.execute(query.order_by(CHECK_INS.c.on_date, CHECK_INS.c.id)).all()
+        return [
+            CheckIn(goal_id=row.goal_id, on=row.on_date, value=row.value, note=row.note)
+            for row in rows
+        ]
+
+    @contextmanager
+    def _transaction(self) -> Iterator[Session]:
+        """One transaction scoped to the user: non-owner role and ``app.user_id``, both local."""
+        with self._sessions.begin() as session:
+            session.execute(select(func.set_config("role", self._role, True)))
+            session.execute(select(func.set_config("app.user_id", str(self._user_id), True)))
+            yield session
+
+    def _insert_goal(self, session: Session, goal_id: str, values: dict[str, object]) -> None:
+        """Insert, treating a primary-key clash (any user's id) as the same opaque conflict."""
+        inserted = session.execute(
+            pg_insert(GOALS)
+            .values(id=goal_id, user_id=self._user_id, **values)
+            .on_conflict_do_nothing(index_elements=[GOALS.c.id])
+            .returning(GOALS.c.id)
+        ).first()
+        if inserted is None:
+            raise ConflictError(
+                f"Goal '{goal_id}' was changed or already exists; reload and retry."
+            )
+
+
+def _goal_values(goal: Goal, version: datetime) -> dict[str, object]:
+    """Column values for a write; the store owns ``source`` and the version token."""
+    return {
+        "domain_key": goal.domain,
+        "title": goal.title,
+        "unit": goal.unit,
+        "start_value": goal.start_value,
+        "target_value": goal.target_value,
+        "start_date": goal.start_date,
+        "deadline": goal.deadline,
+        "why": goal.why,
+        "status": goal.status.value,
+        "source": GoalSource.CLOUD.value,
+        "state": goal.state.value,
+        "schema_version": goal.schema_version,
+        "origin_id": goal.origin_id,
+        "updated_at": version,
+    }
+
+
+def _goal_from_row(row: Row[tuple[object, ...]]) -> Goal:
+    return Goal(
+        id=row.id,
+        domain=row.domain_key,
+        title=row.title,
+        unit=row.unit,
+        start_value=row.start_value,
+        target_value=row.target_value,
+        start_date=row.start_date,
+        deadline=row.deadline,
+        why=row.why,
+        status=GoalStatus(row.status),
+        source=GoalSource(row.source),
+        state=GoalState(row.state),
+        schema_version=row.schema_version,
+        origin_id=row.origin_id,
+        updated_at=row.updated_at,
+    )
+
+
+def postgres_factory(sessions: sessionmaker[Session]) -> RepositoryFactory:
+    """Factory for the cloud store: one :class:`PostgresRepository` per owner.
+
+    Raises :class:`ValidationFailedError` from the factory when the owner id is not a UUID.
+    """
+
+    def build(owner: StoreOwner) -> Repository:
+        try:
+            user_id = UUID(owner.user_id)
+        except ValueError:
+            raise ValidationFailedError(["The cloud store needs a UUID user id."]) from None
+        return PostgresRepository(sessions, user_id)
+
+    return build
