@@ -2,7 +2,7 @@
 name = "lifecoach"
 version = "0.1.0"
 description = "Life coach: career guide + accountability coach + progress tracker, built on proven frameworks."
-requires-python = ">=3.9"
+requires-python = ">=3.10"
 dependencies = [
     "fastapi>=0.115",
     "uvicorn>=0.30",
@@ -10,6 +10,7 @@ dependencies = [
     "sqlalchemy>=2.0",
     "alembic>=1.13",
     "psycopg[binary]>=3.2",
+    "mcp>=1.30,<2",
 ]
 
 [project.optional-dependencies]
@@ -17,6 +18,7 @@ dev = ["ruff", "mypy", "pytest", "pytest-cov", "httpx", "jsonschema>=4.21"]
 
 [project.scripts]
 lifecoach = "lifecoach.cli:main"
+lifecoach-mcp-local = "lifecoach.mcp.local:main"
 
 [build-system]
 requires = ["setuptools>=68"]
@@ -30,7 +32,7 @@ lifecoach = ["domains/builtin/*.json"]
 
 [tool.ruff]
 line-length = 100
-target-version = "py39"
+target-version = "py310"
 src = ["src", "tests"]
 
 [tool.ruff.lint]
@@ -47,7 +49,7 @@ convention = "google"
 "tests/**" = ["D", "ANN", "PLR2004"]
 
 [tool.mypy]
-python_version = "3.9"
+python_version = "3.10"
 strict = true
 files = ["src"]
 
