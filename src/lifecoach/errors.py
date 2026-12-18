@@ -19,6 +19,7 @@ class ErrorCode(str, Enum):
     RATE_LIMITED = "RATE_LIMITED"
     CONFLICT = "CONFLICT"
     UNAUTHENTICATED = "UNAUTHENTICATED"
+    STORE_NOT_CONFIGURED = "STORE_NOT_CONFIGURED"
 
 
 class CoachError(Exception):
@@ -80,3 +81,9 @@ class UnauthenticatedError(CoachError):
     """No valid credentials were supplied."""
 
     code = ErrorCode.UNAUTHENTICATED
+
+
+class StoreNotConfiguredError(CoachError):
+    """The requested goal store (for example cloud) has no backend configured."""
+
+    code = ErrorCode.STORE_NOT_CONFIGURED

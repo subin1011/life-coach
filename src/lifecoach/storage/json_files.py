@@ -7,14 +7,20 @@ from pathlib import Path
 from typing import Any
 
 from lifecoach.models import CheckIn, Goal
-from lifecoach.storage.base import Repository
+from lifecoach.storage.base import Repository, validate_user_id
+
+LOCAL_USER_ID = "local"
 
 
 class JsonFileRepository(Repository):
     """Stores ``<root>/users/<user_id>/{goals,checkins}.json``."""
 
-    def __init__(self, root: Path, user_id: str = "local") -> None:
-        """Create the repository for one user under ``root``."""
+    def __init__(self, root: Path, user_id: str = LOCAL_USER_ID) -> None:
+        """Create the repository for one user under ``root``.
+
+        Raises :class:`ValidationFailedError` when ``user_id`` could escape its own folder.
+        """
+        validate_user_id(user_id)
         self._dir = root / "users" / user_id
 
     def save_goal(self, goal: Goal) -> None:

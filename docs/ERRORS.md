@@ -13,6 +13,7 @@ rename or reuse one, only add.
 | `FORBIDDEN` | `ForbiddenError` | Authenticated but not allowed | reserved: auth scopes (T09, T10) |
 | `UNAUTHENTICATED` | `UnauthenticatedError` | No valid credentials | reserved: OAuth (T10) |
 | `RATE_LIMITED` | `RateLimitedError` | Usage limit exceeded | reserved: limits (T13) |
+| `STORE_NOT_CONFIGURED` | `StoreNotConfiguredError` | The requested store (e.g. cloud) has no backend configured | `StoreRegistry.get` for an unregistered kind (cloud until T08) |
 | `CONFLICT` | `ConflictError` | Stale version or duplicate write | reserved: idempotency/concurrency (T18) |
 
 Reserved codes have no service path yet; a test proves each maps to its code and the wire shape.

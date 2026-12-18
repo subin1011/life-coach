@@ -6,6 +6,9 @@ src/lifecoach/
   domains/         DomainRegistry + builtin/*.json  (add a life area = add a JSON file)
   frameworks/      deterministic coaching logic: smart.py, breakdown.py, progress.py
   storage/         Repository (port) + JsonFileRepository (adapter); Postgres adapter later
+                   StoreRegistry.get(StoreKind, owner) -> user-scoped Repository; the service
+                   only ever receives a repository. Unconfigured store -> STORE_NOT_CONFIGURED
+  ids.py           ULID goal ids (globally unique, so cross-store copies cannot collide)
   service.py       CoachService use-cases; time and ids injected for determinism
   dto.py           pydantic output DTOs (the MCP outputSchema); errors.py: stable error codes
   cli.py           thin argparse front end

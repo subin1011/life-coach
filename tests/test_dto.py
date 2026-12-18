@@ -65,13 +65,14 @@ ALL_ERRORS = [
     errors.RateLimitedError,
     errors.ConflictError,
     errors.UnauthenticatedError,
+    errors.StoreNotConfiguredError,
 ]
 
 
 def test_every_error_code_has_exactly_one_exception():
     classes = [*ALL_ERRORS, errors.ValidationFailedError]
     assert sorted(c.code for c in classes) == sorted(ErrorCode)
-    assert len(ErrorCode) == 7
+    assert len(ErrorCode) == 8
 
 
 @pytest.mark.parametrize("cls", ALL_ERRORS)
