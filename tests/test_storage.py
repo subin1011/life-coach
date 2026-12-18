@@ -1,3 +1,4 @@
+import json
 from dataclasses import replace
 from datetime import date
 
@@ -33,3 +34,27 @@ def test_data_dir_env_and_default(monkeypatch):
     assert str(data_dir({})) == "userdata"
     monkeypatch.setenv("LIFECOACH_DATA_DIR", "/tmp/y")
     assert str(data_dir()) == "/tmp/y"
+
+
+def test_legacy_goals_file_without_new_fields_loads(tmp_path, goal):
+    legacy = goal.to_dict()
+    for key in ("source", "state", "schema_version", "origin_id", "updated_at"):
+        del legacy[key]
+    folder = tmp_path / "users" / "local"
+    folder.mkdir(parents=True)
+    (folder / "goals.json").write_text(json.dumps([legacy]), encoding="utf-8")
+    assert JsonFileRepository(tmp_path).list_goals() == [goal]
+
+
+def test_legacy_goal_is_upgraded_when_saved_again(tmp_path, goal):
+    repo = JsonFileRepository(tmp_path)
+    repo.save_goal(goal)
+    path = tmp_path / "users" / "local" / "goals.json"
+    legacy = json.loads(path.read_text(encoding="utf-8"))
+    for row in legacy:
+        for key in ("source", "state", "schema_version", "origin_id", "updated_at"):
+            del row[key]
+    path.write_text(json.dumps(legacy), encoding="utf-8")
+    repo.save_goal(replace(goal, title="Renamed"))
+    assert json.loads(path.read_text(encoding="utf-8"))[0]["schema_version"] == 1
+    assert repo.list_goals()[0].title == "Renamed"
