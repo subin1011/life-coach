@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, datetime
 from enum import Enum
-from typing import Any
+from typing import Any, TypeVar
+
+_E = TypeVar("_E", bound=Enum)
 
 
 class GoalStatus(str, Enum):
@@ -14,6 +16,76 @@ class GoalStatus(str, Enum):
     ACTIVE = "active"
     DONE = "done"
     PAUSED = "paused"
+
+
+class GoalSource(str, Enum):
+    """The store a goal lives in (ADR-0004: exactly one)."""
+
+    CLOUD = "cloud"
+    LOCAL = "local"
+
+
+class GoalState(str, Enum):
+    """How far a goal has been through the formatter."""
+
+    DRAFT = "draft"
+    FORMATTED = "formatted"
+    ARCHIVED = "archived"
+
+
+GOAL_SCHEMA_VERSION = 1
+
+
+class ModelValidationError(ValueError):
+    """Raised when serialised model data holds an invalid value.
+
+    Distinct from ``service.ValidationError``, which reports SMART-quality issues.
+    """
+
+    def __init__(self, field: str, message: str) -> None:
+        """Record the offending field name alongside the message."""
+        super().__init__(f"{field}: {message}")
+        self.field = field
+
+
+def _enum(kind: type[_E], field: str, value: Any) -> _E:
+    try:
+        return kind(value)
+    except ValueError:
+        allowed = ", ".join(member.value for member in kind)
+        raise ModelValidationError(field, f"{value!r} is not one of: {allowed}") from None
+
+
+def _schema_version(value: Any) -> int:
+    if isinstance(value, bool) or not isinstance(value, int):
+        raise ModelValidationError("schema_version", f"{value!r} is not an integer")
+    if not 1 <= value <= GOAL_SCHEMA_VERSION:
+        raise ModelValidationError(
+            "schema_version", f"{value} is unsupported (supported: 1..{GOAL_SCHEMA_VERSION})"
+        )
+    return value
+
+
+def _optional_text(field: str, value: Any) -> str | None:
+    if value is None:
+        return None
+    if not isinstance(value, str) or not value:
+        raise ModelValidationError(field, f"{value!r} must be a non-empty string or null")
+    return value
+
+
+def _timestamp(value: Any) -> datetime | None:
+    if value is None:
+        return None
+    try:
+        parsed = datetime.fromisoformat(value)
+    except (TypeError, ValueError):
+        raise ModelValidationError(
+            "updated_at", f"{value!r} is not an ISO-8601 timestamp"
+        ) from None
+    if parsed.tzinfo is None:
+        raise ModelValidationError("updated_at", "must include a UTC offset")
+    return parsed
 
 
 class Pace(str, Enum):
@@ -60,6 +132,16 @@ class Goal:
     deadline: date
     why: str = ""
     status: GoalStatus = GoalStatus.ACTIVE
+    source: GoalSource = GoalSource.LOCAL
+    state: GoalState = GoalState.FORMATTED
+    schema_version: int = GOAL_SCHEMA_VERSION
+    origin_id: str | None = None
+    updated_at: datetime | None = None
+
+    def __post_init__(self) -> None:
+        """Reject invalid provenance and version values at construction."""
+        _schema_version(self.schema_version)
+        _optional_text("origin_id", self.origin_id)
 
     def to_dict(self) -> dict[str, Any]:
         """Serialise to JSON-safe primitives."""
@@ -74,11 +156,21 @@ class Goal:
             "deadline": self.deadline.isoformat(),
             "why": self.why,
             "status": self.status.value,
+            "source": self.source.value,
+            "state": self.state.value,
+            "schema_version": self.schema_version,
+            "origin_id": self.origin_id,
+            "updated_at": self.updated_at.isoformat() if self.updated_at else None,
         }
 
     @classmethod
     def from_dict(cls, raw: dict[str, Any]) -> Goal:
-        """Rebuild a goal from :meth:`to_dict` output."""
+        """Rebuild a goal from :meth:`to_dict` output.
+
+        Legacy payloads without the T03 fields load as ``source=local``,
+        ``state=formatted``, ``schema_version=1``. Raises :class:`ModelValidationError`
+        for invalid enum, version, provenance or timestamp values.
+        """
         return cls(
             id=raw["id"],
             domain=raw["domain"],
@@ -90,6 +182,11 @@ class Goal:
             deadline=date.fromisoformat(raw["deadline"]),
             why=raw.get("why", ""),
             status=GoalStatus(raw.get("status", "active")),
+            source=_enum(GoalSource, "source", raw.get("source", "local")),
+            state=_enum(GoalState, "state", raw.get("state", "formatted")),
+            schema_version=_schema_version(raw.get("schema_version", 1)),
+            origin_id=_optional_text("origin_id", raw.get("origin_id")),
+            updated_at=_timestamp(raw.get("updated_at")),
         )
 
 
