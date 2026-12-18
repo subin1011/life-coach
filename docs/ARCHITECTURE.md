@@ -30,7 +30,7 @@ userdata/          ALL user data. git-ignored.
 Decisions are recorded in [docs/adr](adr/README.md).
 
 1. Local CLI + JSON files (now).
-2. `PostgresRepository` (done, T08) against `db/schema.sql`; user_id comes from auth (T09).
+2. `PostgresRepository` (done, T08) against `db/schema.sql`; user_id comes from the request `Principal` (T09, `lifecoach.auth`).
 3. API layer (e.g. FastAPI) over `CoachService`; web/mobile or installable app (TBD).
 4. MCP: a remote cloud coach (OAuth, Postgres) and a local stdio server (file store plus
    formatter), sharing one server factory. See [ADR-0001](adr/0001-two-mcp-servers.md),
