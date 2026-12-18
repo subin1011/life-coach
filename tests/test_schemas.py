@@ -240,7 +240,7 @@ def test_validator_tables_match_schema():
 STRUCTURAL_FAULTS = [
     ("title", 5), ("start_value", "0"), ("target_value", True), ("status", "nope"),
     ("review_cadence", "daily"), ("schema_version", 2), ("origin_id", ""),
-    ("milestones", {}), ("milestones", [{"on": "2026-02-01"}]),
+    ("milestones", {}), ("milestones", None), ("milestones", [{"on": "2026-02-01"}]),
     ("milestones", [{"on": "2026-02-01", "value": 1, "x": 1}]), ("extra", 1),
     ("title", "   "), ("start_date", "2026-1-1"),
 ]  # fmt: skip
@@ -271,3 +271,17 @@ def test_validator_only_rejections_are_the_documented_semantic_rules(payload, fi
     errors = list(Draft202012Validator(schemas.goal_json_schema()).iter_errors(payload))
     assert errors == []
     assert validate_formatted_goal(payload)
+
+
+def test_huge_integer_is_invalid_type_not_a_crash(payload):
+    payload["start_value"] = 10**400
+    payload["milestones"] = [{"on": "2026-02-01", "value": -(10**400)}]
+    assert codes(payload) == [
+        (IssueCode.INVALID_TYPE, "/start_value"),
+        (IssueCode.INVALID_TYPE, "/milestones/0/value"),
+    ]
+
+
+def test_lowercase_z_timestamp_is_accepted(payload):
+    payload["updated_at"] = "2026-01-02T03:04:05z"
+    assert validate_formatted_goal(payload) == []

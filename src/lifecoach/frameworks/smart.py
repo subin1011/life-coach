@@ -120,7 +120,12 @@ def _blank(value: Any) -> bool:
 
 
 def _is_number(value: Any) -> bool:
-    return isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value)
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return False
+    try:
+        return math.isfinite(value)
+    except OverflowError:  # ints beyond float range
+        return False
 
 
 def _parse_date(value: Any) -> date | None:
@@ -147,9 +152,9 @@ def _text_issues(raw: Mapping[str, Any]) -> list[Issue]:
     return issues
 
 
-def _number_issues(raw: Mapping[str, Any]) -> tuple[list[Issue], dict[str, float]]:
+def _number_issues(raw: Mapping[str, Any]) -> list[Issue]:
     issues: list[Issue] = []
-    found: dict[str, float] = {}
+    found: dict[str, Any] = {}
     for name, code in _REQUIRED_NUMBERS.items():
         value = raw.get(name)
         if value is None:
@@ -157,7 +162,7 @@ def _number_issues(raw: Mapping[str, Any]) -> tuple[list[Issue], dict[str, float
         elif not _is_number(value):
             issues.append(_wrong_type(_pointer(name), "a finite number"))
         else:
-            found[name] = float(value)
+            found[name] = value
     if len(found) == len(_REQUIRED_NUMBERS) and found["start_value"] == found["target_value"]:
         issues.append(
             Issue(
@@ -166,7 +171,7 @@ def _number_issues(raw: Mapping[str, Any]) -> tuple[list[Issue], dict[str, float
                 "target_value must differ from start_value",
             )
         )
-    return issues, found
+    return issues
 
 
 def _date_issues(raw: Mapping[str, Any]) -> tuple[list[Issue], dict[str, date]]:
@@ -223,7 +228,7 @@ def _provenance_issues(raw: Mapping[str, Any]) -> list[Issue]:
 
 def _zulu(value: Any) -> Any:
     """Rewrite a trailing ``Z`` as ``+00:00`` (``fromisoformat`` only accepts it on 3.11+)."""
-    if isinstance(value, str) and value.endswith("Z"):
+    if isinstance(value, str) and value.endswith(("Z", "z")):
         return value[:-1] + "+00:00"
     return value
 
@@ -281,9 +286,9 @@ def _milestone_issues(item: Any, index: int, window: tuple[date, date] | None) -
 
 
 def _milestones_issues(raw: Mapping[str, Any], dates: dict[str, date]) -> list[Issue]:
-    milestones = raw.get("milestones")
-    if milestones is None:
+    if "milestones" not in raw:
         return []
+    milestones = raw["milestones"]
     if not isinstance(milestones, list):
         return [_wrong_type(_pointer("milestones"), "an array")]
     window = (
@@ -305,12 +310,11 @@ def validate_formatted_goal(raw: Any) -> list[Issue]:
     """
     if not isinstance(raw, Mapping):
         return [Issue(IssueCode.NOT_AN_OBJECT, _pointer(), "a goal must be a JSON object")]
-    number_issues, _ = _number_issues(raw)
     date_issues, dates = _date_issues(raw)
     return [
         *_unknown_issues(raw, _GOAL_KEYS, ()),
         *_text_issues(raw),
-        *number_issues,
+        *_number_issues(raw),
         *date_issues,
         *_enum_issues(raw),
         *_provenance_issues(raw),
