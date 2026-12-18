@@ -40,3 +40,13 @@ Decisions are recorded in [docs/adr](adr/README.md).
 1. Create `src/lifecoach/domains/builtin/<key>.json` (or `userdata/domains/<key>.json` for private).
 2. Add a coaching skill under `.claude/skills/` if the domain needs special guidance.
 3. Add domain-specific deterministic logic under `frameworks/` with tests.
+
+## Formatted-goal contract
+
+`schemas/goal.v1.json` is the one authoritative JSON Schema (draft 2020-12) for a formatted goal:
+the `Goal` fields plus two contract-level extras, `milestones` (`[{on, value}]`) and
+`review_cadence` (`weekly|biweekly|monthly`). It is generated from the model by `make schemas`
+and a drift test fails if the committed file and the model diverge. `validate_formatted_goal`
+(`frameworks/smart.py`) checks a payload in pure Python and returns `Issue(code, pointer, message)`
+items with stable codes (`MISSING_TARGET`, `NO_DEADLINE`, ...) and RFC 6901 pointers. Rules that
+need a clock (deadline in the future, horizon length) stay in `validate_goal`.

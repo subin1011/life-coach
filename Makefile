@@ -1,6 +1,6 @@
 PY := .venv/bin/python
 
-.PHONY: setup lint format typecheck test check run db-upgrade db-downgrade
+.PHONY: setup lint format typecheck test check schemas run db-upgrade db-downgrade
 setup:
 	python3 -m venv .venv && $(PY) -m pip install -e ".[dev]"
 lint:
@@ -12,6 +12,9 @@ typecheck:
 test:
 	$(PY) -m pytest
 check: lint typecheck test
+
+schemas:
+	$(PY) -c "from lifecoach.schemas import main; raise SystemExit(main())"
 
 run:
 	$(PY) -m uvicorn lifecoach.api:create_app --factory --reload --port 8000
