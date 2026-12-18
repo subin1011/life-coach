@@ -23,10 +23,17 @@ userdata/          ALL user data. git-ignored.
   goals, notes or check-ins in code, tests, docs or fixtures (use `tmp_path` and synthetic data).
 
 ## Path to a product
+Decisions are recorded in [docs/adr](adr/README.md).
+
 1. Local CLI + JSON files (now).
 2. `PostgresRepository` against `db/schema.sql`, user_id from auth.
 3. API layer (e.g. FastAPI) over `CoachService`; web/mobile or installable app (TBD).
-4. Support AI coding and coaching harnesses through shared `AGENTS.md` guidance, with
+4. MCP: a remote cloud coach (OAuth, Postgres) and a local stdio server (file store plus
+   formatter), sharing one server factory. See [ADR-0001](adr/0001-two-mcp-servers.md),
+   [ADR-0002](adr/0002-login-required-local-data.md),
+   [ADR-0003](adr/0003-formatter-never-calls-an-llm.md) and
+   [ADR-0004](adr/0004-multi-store-model.md).
+5. Support AI coding and coaching harnesses through shared `AGENTS.md` guidance, with
    model-specific entry points and the CLI/service as the tool surface.
 
 ## Adding a life domain
