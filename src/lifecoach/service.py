@@ -8,22 +8,24 @@ from dataclasses import dataclass, replace
 from datetime import date
 
 from lifecoach.domains import DomainRegistry
+from lifecoach.dto import (
+    CheckInOut,
+    DomainOut,
+    GoalOut,
+    ProgressOut,
+    ReviewOut,
+    domain_out,
+    goal_out,
+    milestone_out,
+)
+from lifecoach.errors import GoalNotFormattedError, NotFoundError, ValidationFailedError
 from lifecoach.frameworks import progress
 from lifecoach.frameworks.breakdown import milestones
 from lifecoach.frameworks.smart import validate_goal
-from lifecoach.models import CheckIn, Domain, Goal, GoalStatus, Milestone, Pace
+from lifecoach.models import CheckIn, Domain, Goal, GoalState, GoalStatus
 from lifecoach.storage import Repository
 
 MILESTONE_COUNT = 4
-
-
-class ValidationError(ValueError):
-    """Raised when a goal is not SMART."""
-
-    def __init__(self, issues: list[str]) -> None:
-        """Keep the issue list for display."""
-        super().__init__("; ".join(issues))
-        self.issues = issues
 
 
 @dataclass(frozen=True)
@@ -37,26 +39,6 @@ class GoalSpec:
     deadline: date
     start_value: float = 0.0
     why: str = ""
-
-
-@dataclass(frozen=True)
-class GoalReport:
-    """Where one goal stands today."""
-
-    goal: Goal
-    current: float
-    percent: float
-    pace: Pace
-    next_milestone: Milestone | None
-
-
-@dataclass(frozen=True)
-class WeeklyReview:
-    """Accountability summary: streak, goal status, reflection prompts."""
-
-    streak_weeks: int
-    reports: list[GoalReport]
-    prompts: list[str]
 
 
 def _new_id() -> str:
@@ -79,9 +61,13 @@ class CoachService:
         self._today = today
         self._new_id = new_id
 
-    def add_goal(self, spec: GoalSpec) -> Goal:
-        """Create a goal after SMART validation. Raises :class:`ValidationError`."""
-        self._domains.get(spec.domain)
+    def add_goal(self, spec: GoalSpec) -> GoalOut:
+        """Create a goal after SMART validation.
+
+        Raises :class:`NotFoundError` for an unknown domain and
+        :class:`ValidationFailedError` when the goal is not SMART.
+        """
+        self._domain(spec.domain)
         goal = Goal(
             id=self._new_id(),
             domain=spec.domain,
@@ -95,55 +81,71 @@ class CoachService:
         )
         issues = validate_goal(goal, self._today())
         if issues:
-            raise ValidationError(issues)
+            raise ValidationFailedError(issues)
         self._repo.save_goal(goal)
-        return goal
+        return goal_out(goal)
 
-    def check_in(self, goal_id: str, value: float, note: str = "") -> CheckIn:
-        """Record progress; marks the goal done when the target is reached."""
+    def check_in(self, goal_id: str, value: float, note: str = "") -> CheckInOut:
+        """Record progress; marks the goal done when the target is reached.
+
+        Raises :class:`NotFoundError` for an unknown goal and
+        :class:`GoalNotFormattedError` when the goal has not been formatted.
+        """
         goal = self._find(goal_id)
+        if goal.state is not GoalState.FORMATTED:
+            raise GoalNotFormattedError(
+                f"Goal '{goal_id}' is {goal.state.value}, not formatted; format it first."
+            )
         entry = CheckIn(goal_id=goal_id, on=self._today(), value=value, note=note)
         self._repo.add_check_in(entry)
         rising = goal.target_value > goal.start_value
         reached = value >= goal.target_value if rising else value <= goal.target_value
         if reached:
             self._repo.save_goal(_with_status(goal, GoalStatus.DONE))
-        return entry
+        return CheckInOut(goal_id=entry.goal_id, on=entry.on, value=entry.value, note=entry.note)
 
-    def reports(self) -> list[GoalReport]:
+    def reports(self) -> list[ProgressOut]:
         """Status of every active goal."""
         return [self._report(g) for g in self._repo.list_goals() if g.status is GoalStatus.ACTIVE]
 
-    def weekly_review(self, domain: str | None = None) -> WeeklyReview:
+    def weekly_review(self, domain: str | None = None) -> ReviewOut:
         """Streak + goal status + prompts, optionally for one domain."""
         today = self._today()
         reports = [r for r in self.reports() if domain in (None, r.goal.domain)]
         dates = [c.on for c in self._repo.list_check_ins()]
         keys = [domain] if domain else sorted({r.goal.domain for r in reports})
-        prompts = [p for key in keys for p in self._domains.get(key).review_prompts]
-        return WeeklyReview(progress.streak_weeks(dates, today), reports, prompts)
+        prompts = [p for key in keys for p in self._domain(key).review_prompts]
+        return ReviewOut(
+            streak_weeks=progress.streak_weeks(dates, today), reports=reports, prompts=prompts
+        )
 
-    def domains(self) -> list[Domain]:
+    def domains(self) -> list[DomainOut]:
         """All configured life domains."""
-        return self._domains.all()
+        return [domain_out(domain) for domain in self._domains.all()]
+
+    def _domain(self, key: str) -> Domain:
+        try:
+            return self._domains.get(key)
+        except KeyError as error:
+            raise NotFoundError(str(error.args[0])) from None
 
     def _find(self, goal_id: str) -> Goal:
         for goal in self._repo.list_goals():
             if goal.id == goal_id:
                 return goal
-        raise KeyError(f"No goal with id '{goal_id}'")
+        raise NotFoundError(f"No goal with id '{goal_id}'")
 
-    def _report(self, goal: Goal) -> GoalReport:
+    def _report(self, goal: Goal) -> ProgressOut:
         today = self._today()
         latest = self._repo.list_check_ins(goal.id)
         current = latest[-1].value if latest else goal.start_value
         upcoming = [m for m in milestones(goal, MILESTONE_COUNT) if m.on >= today]
-        return GoalReport(
-            goal=goal,
+        return ProgressOut(
+            goal=goal_out(goal),
             current=current,
             percent=progress.percent_complete(goal, current),
             pace=progress.pace(goal, current, today),
-            next_milestone=upcoming[0] if upcoming else None,
+            next_milestone=milestone_out(upcoming[0]) if upcoming else None,
         )
 
 

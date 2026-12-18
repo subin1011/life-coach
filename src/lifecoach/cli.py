@@ -8,7 +8,9 @@ from datetime import date
 
 from lifecoach.config import data_dir
 from lifecoach.domains import DomainRegistry
-from lifecoach.service import CoachService, GoalReport, GoalSpec, ValidationError
+from lifecoach.dto import ProgressOut
+from lifecoach.errors import CoachError
+from lifecoach.service import CoachService, GoalSpec
 from lifecoach.storage import JsonFileRepository
 
 
@@ -35,7 +37,7 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
-def _format_report(report: GoalReport) -> str:
+def _format_report(report: ProgressOut) -> str:
     goal = report.goal
     line = (
         f"[{goal.id}] {goal.title}: {report.current:g}/{goal.target_value:g} {goal.unit} "
@@ -55,8 +57,8 @@ def main(argv: Sequence[str] | None = None, service: CoachService | None = None)
         service = CoachService(JsonFileRepository(root), DomainRegistry(root / "domains"))
     try:
         return _dispatch(args, service)
-    except (ValidationError, KeyError) as error:
-        print(f"Error: {error.args[0] if isinstance(error, KeyError) else error}")
+    except CoachError as error:
+        print(f"Error: {error.message}")
         return 1
 
 

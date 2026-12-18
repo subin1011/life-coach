@@ -1,0 +1,148 @@
+{
+  "$defs": {
+    "GoalSource": {
+      "description": "The store a goal lives in: exactly one (docs/adr/0004-multi-store-model.md).",
+      "enum": [
+        "cloud",
+        "local"
+      ],
+      "title": "GoalSource",
+      "type": "string"
+    },
+    "GoalState": {
+      "description": "How far a goal has been through the formatter.",
+      "enum": [
+        "draft",
+        "formatted",
+        "archived"
+      ],
+      "title": "GoalState",
+      "type": "string"
+    },
+    "GoalStatus": {
+      "description": "Lifecycle state of a goal.",
+      "enum": [
+        "active",
+        "done",
+        "paused"
+      ],
+      "title": "GoalStatus",
+      "type": "string"
+    },
+    "SourceInfo": {
+      "additionalProperties": false,
+      "description": "Which store a record lives in, with copy provenance (ADR-0004).",
+      "properties": {
+        "kind": {
+          "$ref": "#/$defs/GoalSource"
+        },
+        "origin_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Origin Id"
+        }
+      },
+      "required": [
+        "kind"
+      ],
+      "title": "SourceInfo",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "description": "A goal as returned to clients.",
+  "properties": {
+    "id": {
+      "title": "Id",
+      "type": "string"
+    },
+    "domain": {
+      "title": "Domain",
+      "type": "string"
+    },
+    "title": {
+      "title": "Title",
+      "type": "string",
+      "x-untrusted-text": true
+    },
+    "unit": {
+      "title": "Unit",
+      "type": "string",
+      "x-untrusted-text": true
+    },
+    "start_value": {
+      "title": "Start Value",
+      "type": "number"
+    },
+    "target_value": {
+      "title": "Target Value",
+      "type": "number"
+    },
+    "start_date": {
+      "format": "date",
+      "title": "Start Date",
+      "type": "string"
+    },
+    "deadline": {
+      "format": "date",
+      "title": "Deadline",
+      "type": "string"
+    },
+    "why": {
+      "title": "Why",
+      "type": "string",
+      "x-untrusted-text": true
+    },
+    "status": {
+      "$ref": "#/$defs/GoalStatus"
+    },
+    "state": {
+      "$ref": "#/$defs/GoalState"
+    },
+    "schema_version": {
+      "title": "Schema Version",
+      "type": "integer"
+    },
+    "updated_at": {
+      "anyOf": [
+        {
+          "format": "date-time",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Updated At"
+    },
+    "source": {
+      "$ref": "#/$defs/SourceInfo"
+    }
+  },
+  "required": [
+    "id",
+    "domain",
+    "title",
+    "unit",
+    "start_value",
+    "target_value",
+    "start_date",
+    "deadline",
+    "why",
+    "status",
+    "state",
+    "schema_version",
+    "updated_at",
+    "source"
+  ],
+  "title": "GoalOut",
+  "type": "object",
+  "$id": "urn:lifecoach:schema:dto:GoalOut:v1"
+}

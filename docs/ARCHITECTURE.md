@@ -7,6 +7,7 @@ src/lifecoach/
   frameworks/      deterministic coaching logic: smart.py, breakdown.py, progress.py
   storage/         Repository (port) + JsonFileRepository (adapter); Postgres adapter later
   service.py       CoachService use-cases; time and ids injected for determinism
+  dto.py           pydantic output DTOs (the MCP outputSchema); errors.py: stable error codes
   cli.py           thin argparse front end
 db/schema.sql      target Postgres schema (multi-tenant, user_id on every table)
 userdata/          ALL user data. git-ignored.
@@ -50,3 +51,8 @@ and a drift test fails if the committed file and the model diverge. `validate_fo
 (`frameworks/smart.py`) checks a payload in pure Python and returns `Issue(code, pointer, message)`
 items with stable codes (`MISSING_TARGET`, `NO_DEADLINE`, ...) and RFC 6901 pointers. Rules that
 need a clock (deadline in the future, horizon length) stay in `validate_goal`.
+
+## Outputs and errors
+
+Every `CoachService` use-case returns a DTO from `dto.py` and signals failure with a
+`CoachError` subclass carrying a stable `ErrorCode`. See [ERRORS.md](ERRORS.md).

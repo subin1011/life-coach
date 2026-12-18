@@ -1,0 +1,38 @@
+{
+  "$defs": {
+    "GoalSource": {
+      "description": "The store a goal lives in: exactly one (docs/adr/0004-multi-store-model.md).",
+      "enum": [
+        "cloud",
+        "local"
+      ],
+      "title": "GoalSource",
+      "type": "string"
+    }
+  },
+  "additionalProperties": false,
+  "description": "Which store a record lives in, with copy provenance (ADR-0004).",
+  "properties": {
+    "kind": {
+      "$ref": "#/$defs/GoalSource"
+    },
+    "origin_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Origin Id"
+    }
+  },
+  "required": [
+    "kind"
+  ],
+  "title": "SourceInfo",
+  "type": "object",
+  "$id": "urn:lifecoach:schema:dto:SourceInfo:v1"
+}
