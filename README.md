@@ -36,7 +36,8 @@ as they are; the Postgres repository will plug in behind the same port.
 - Setup: `cp .env.example .env`, fill in the DB user/password (git-ignored), then
   `make db-upgrade` and `make run` (http://127.0.0.1:8000/health, `/health/db`, `/docs`).
 - Local database `lifecoach_local` lives in the Docker Postgres container on 127.0.0.1:5432.
-- Migrations: `migrations/` (Alembic); the baseline applies `db/schema.sql`.
+- Migrations: `migrations/` (Alembic). `0001` applies a frozen snapshot (`migrations/sql/0001_baseline.sql`); `db/schema.sql` is the current target schema (users, goals, check-ins, reminders, audit log, Row Level Security) and a test proves it matches `alembic upgrade head`.
+- Migration tests need a throwaway Postgres: set `LIFECOACH_TEST_DATABASE_URL` to a superuser URL (see `.env.example`); without it they skip.
 - MCP: requires Python 3.10+ (MCP SDK). `lifecoach-mcp-local` (or `python -m lifecoach.mcp.local`)
   serves a stdio MCP server; the API mounts streamable HTTP at `/mcp`. Only a `ping` tool exists
   so far; `/mcp` is unauthenticated until the OAuth task lands, so do not expose it publicly. Set `LIFECOACH_MCP_ALLOWED_HOSTS` when serving under a non-loopback hostname.
