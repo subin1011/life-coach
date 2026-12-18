@@ -210,7 +210,8 @@
         }
       },
       "required": [
-        "kind"
+        "kind",
+        "origin_id"
       ],
       "title": "SourceInfo",
       "type": "object"
@@ -232,7 +233,8 @@
     },
     "prompts": {
       "items": {
-        "type": "string"
+        "type": "string",
+        "x-untrusted-text": true
       },
       "title": "Prompts",
       "type": "array"

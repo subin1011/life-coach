@@ -171,7 +171,8 @@
         }
       },
       "required": [
-        "kind"
+        "kind",
+        "origin_id"
       ],
       "title": "SourceInfo",
       "type": "object"

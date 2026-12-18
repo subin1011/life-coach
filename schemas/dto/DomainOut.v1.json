@@ -8,22 +8,26 @@
     },
     "name": {
       "title": "Name",
-      "type": "string"
+      "type": "string",
+      "x-untrusted-text": true
     },
     "description": {
       "title": "Description",
-      "type": "string"
+      "type": "string",
+      "x-untrusted-text": true
     },
     "metrics": {
       "items": {
-        "type": "string"
+        "type": "string",
+        "x-untrusted-text": true
       },
       "title": "Metrics",
       "type": "array"
     },
     "review_prompts": {
       "items": {
-        "type": "string"
+        "type": "string",
+        "x-untrusted-text": true
       },
       "title": "Review Prompts",
       "type": "array"

@@ -19,14 +19,17 @@ UNTRUSTED_MARKER = "x-untrusted-text"
 
 # Convention: any string a user (or an imported file) authored is typed ``UntrustedText``.
 # The JSON Schema carries ``"x-untrusted-text": true`` so hosts treat it as data, never as
-# instructions. Sanitisation itself is a later task (T47).
+# instructions. Domain files in userdata/ are user-editable, so their text counts too.
+# Sanitisation itself is a later task (T47).
 UntrustedText = Annotated[str, Field(json_schema_extra={UNTRUSTED_MARKER: True})]
 
 
 class _Out(BaseModel):
     """Immutable, strict base for every output DTO."""
 
-    model_config = ConfigDict(frozen=True, extra="forbid")
+    model_config = ConfigDict(
+        frozen=True, extra="forbid", json_schema_serialization_defaults_required=True
+    )
 
 
 class SourceInfo(_Out):
@@ -85,8 +88,8 @@ class ReviewOut(_Out):
     """Accountability summary: streak, goal status, reflection prompts."""
 
     streak_weeks: int
-    reports: list[ProgressOut]
-    prompts: list[str]
+    reports: tuple[ProgressOut, ...]
+    prompts: tuple[UntrustedText, ...]
 
 
 class ReminderKind(str, Enum):
@@ -108,10 +111,10 @@ class DomainOut(_Out):
     """A configured life domain."""
 
     key: str
-    name: str
-    description: str
-    metrics: list[str]
-    review_prompts: list[str]
+    name: UntrustedText
+    description: UntrustedText
+    metrics: tuple[UntrustedText, ...]
+    review_prompts: tuple[UntrustedText, ...]
 
 
 class ErrorOut(_Out):
@@ -119,7 +122,7 @@ class ErrorOut(_Out):
 
     code: ErrorCode
     message: str
-    issues: list[str] = Field(default_factory=list)
+    issues: tuple[str, ...] = ()
 
 
 OUTPUT_MODELS: tuple[type[_Out], ...] = (
@@ -166,11 +169,11 @@ def domain_out(domain: Domain) -> DomainOut:
         key=domain.key,
         name=domain.name,
         description=domain.description,
-        metrics=list(domain.metrics),
-        review_prompts=list(domain.review_prompts),
+        metrics=domain.metrics,
+        review_prompts=domain.review_prompts,
     )
 
 
 def error_out(error: CoachError) -> ErrorOut:
     """Map a raised :class:`CoachError` to the wire error shape."""
-    return ErrorOut(code=error.code, message=error.message, issues=error.issues)
+    return ErrorOut(code=error.code, message=error.message, issues=tuple(error.issues))

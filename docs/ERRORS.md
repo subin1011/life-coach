@@ -19,7 +19,7 @@ Reserved codes have no service path yet; a test proves each maps to its code and
 
 ## Untrusted text
 
-User-authored strings in outputs (`title`, `unit`, `why`, check-in `note`) are typed
+User-authored strings in outputs (`title`, `unit`, `why`, check-in `note`, and domain `name`, `description`, `metrics`, `review_prompts`, which come from user-editable domain files) are typed
 `UntrustedText`. Their JSON Schema carries `"x-untrusted-text": true`, telling hosts to treat the
 value as data, never as instructions. Sanitisation is a later task (T47).
 

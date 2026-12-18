@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 import uuid
 from collections.abc import Callable
 from dataclasses import dataclass, replace
@@ -91,6 +92,8 @@ class CoachService:
         Raises :class:`NotFoundError` for an unknown goal and
         :class:`GoalNotFormattedError` when the goal has not been formatted.
         """
+        if not math.isfinite(value):
+            raise ValidationFailedError([f"Check-in value must be a finite number, got {value}."])
         goal = self._find(goal_id)
         if goal.state is not GoalState.FORMATTED:
             raise GoalNotFormattedError(
@@ -116,7 +119,9 @@ class CoachService:
         keys = [domain] if domain else sorted({r.goal.domain for r in reports})
         prompts = [p for key in keys for p in self._domain(key).review_prompts]
         return ReviewOut(
-            streak_weeks=progress.streak_weeks(dates, today), reports=reports, prompts=prompts
+            streak_weeks=progress.streak_weeks(dates, today),
+            reports=tuple(reports),
+            prompts=tuple(prompts),
         )
 
     def domains(self) -> list[DomainOut]:

@@ -52,7 +52,10 @@ class ForbiddenError(CoachError):
 
 
 class ValidationFailedError(CoachError):
-    """Input failed validation, for example a goal that is not SMART."""
+    """Input failed validation, for example a goal that is not SMART.
+
+    Unlike the other errors it is built from the list of issues (the message is derived).
+    """
 
     code = ErrorCode.VALIDATION_FAILED
 

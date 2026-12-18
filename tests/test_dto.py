@@ -34,8 +34,8 @@ def test_milestone_and_domain_mapping():
         on=date(2026, 2, 1), value=3.0
     )
     domain = dto.domain_out(Domain("k", "N", "d", ("m",), ("p",)))
-    assert domain.metrics == ["m"]
-    assert domain.review_prompts == ["p"]
+    assert domain.metrics == ("m",)
+    assert domain.review_prompts == ("p",)
 
 
 def test_dtos_are_frozen_and_strict():
@@ -77,7 +77,7 @@ def test_every_error_code_has_exactly_one_exception():
 @pytest.mark.parametrize("cls", ALL_ERRORS)
 def test_error_maps_to_error_out(cls):
     out = dto.error_out(cls("boom"))
-    assert (out.code, out.message, out.issues) == (cls.code, "boom", [])
+    assert (out.code, out.message, out.issues) == (cls.code, "boom", ())
     assert isinstance(cls("x"), CoachError)
 
 
@@ -85,7 +85,7 @@ def test_validation_failed_carries_issues():
     out = dto.error_out(errors.ValidationFailedError(["a", "b"]))
     assert out.code is ErrorCode.VALIDATION_FAILED
     assert out.message == "a; b"
-    assert out.issues == ["a", "b"]
+    assert out.issues == ("a", "b")
 
 
 def test_error_codes_documented():
@@ -116,3 +116,34 @@ def test_service_output_validates_against_its_schema(service):
     payload = json.loads(service.reports()[0].model_dump_json())
     schema = schemas.dto_json_schemas()["ProgressOut.v1.json"]
     assert list(Draft202012Validator(schema).iter_errors(payload)) == []
+
+
+EXPECTED_UNTRUSTED = {
+    "GoalOut": {"title", "unit", "why"},
+    "CheckInOut": {"note"},
+    "ReviewOut": {"prompts"},
+    "DomainOut": {"name", "description", "metrics", "review_prompts"},
+}
+
+
+def _marked(prop):
+    items = prop.get("items", {})
+    return bool(prop.get(dto.UNTRUSTED_MARKER) or items.get(dto.UNTRUSTED_MARKER))
+
+
+@pytest.mark.parametrize("model", dto.OUTPUT_MODELS, ids=lambda m: m.__name__)
+def test_untrusted_marker_exactly_on_user_text(model):
+    props = model.model_json_schema(mode="serialization")["properties"]
+    marked = {name for name, prop in props.items() if _marked(prop)}
+    assert marked == EXPECTED_UNTRUSTED.get(model.__name__, set())
+
+
+def test_serialization_schema_lists_defaulted_fields_as_required():
+    assert "origin_id" in dto.SourceInfo.model_json_schema(mode="serialization")["required"]
+
+
+@pytest.mark.parametrize("value", [float("nan"), float("inf")])
+def test_check_in_rejects_non_finite(service, value):
+    goal = service.add_goal(GoalSpec("career", "Goal", "x", 10, date(2026, 4, 15), 0, "why"))
+    with pytest.raises(errors.ValidationFailedError, match="finite"):
+        service.check_in(goal.id, value)
