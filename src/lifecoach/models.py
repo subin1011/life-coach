@@ -47,7 +47,7 @@ GOAL_SCHEMA_VERSION = 1
 class ModelValidationError(ValueError):
     """Raised when serialised model data holds an invalid value.
 
-    Distinct from ``service.ValidationError``, which reports SMART-quality issues.
+    Distinct from ``errors.ValidationFailedError``, which reports SMART-quality issues.
     """
 
     def __init__(self, field: str, message: str) -> None:

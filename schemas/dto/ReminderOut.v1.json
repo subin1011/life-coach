@@ -1,0 +1,37 @@
+{
+  "$defs": {
+    "ReminderKind": {
+      "description": "What a reminder asks the user to do.",
+      "enum": [
+        "check_in",
+        "weekly_review"
+      ],
+      "title": "ReminderKind",
+      "type": "string"
+    }
+  },
+  "additionalProperties": false,
+  "description": "A content-free reminder (D6): it names a goal id and a due date, never goal text.",
+  "properties": {
+    "goal_id": {
+      "title": "Goal Id",
+      "type": "string"
+    },
+    "kind": {
+      "$ref": "#/$defs/ReminderKind"
+    },
+    "due_on": {
+      "format": "date",
+      "title": "Due On",
+      "type": "string"
+    }
+  },
+  "required": [
+    "goal_id",
+    "kind",
+    "due_on"
+  ],
+  "title": "ReminderOut",
+  "type": "object",
+  "$id": "urn:lifecoach:schema:dto:ReminderOut:v1"
+}

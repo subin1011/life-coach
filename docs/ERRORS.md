@@ -1,0 +1,29 @@
+# Error taxonomy
+
+Every failed use-case raises a `CoachError` subclass (`src/lifecoach/errors.py`). Each binds one
+stable `ErrorCode`; `dto.error_out` maps it to the `ErrorOut` wire shape
+(`schemas/dto/ErrorOut.v1.json`): `{code, message, issues[]}`. Codes are a public contract: never
+rename or reuse one, only add.
+
+| Code | Exception | Meaning | Raised today by |
+| --- | --- | --- | --- |
+| `GOAL_NOT_FORMATTED` | `GoalNotFormattedError` | Goal state is not `formatted` | `check_in` on a draft/archived goal (central gate: T25) |
+| `NOT_FOUND` | `NotFoundError` | Goal or domain missing, or not visible to the caller | `add_goal` (domain), `check_in` (goal), `weekly_review` (domain) |
+| `VALIDATION_FAILED` | `ValidationFailedError` | Input is invalid, e.g. a goal that is not SMART; `issues` lists each problem | `add_goal` |
+| `FORBIDDEN` | `ForbiddenError` | Authenticated but not allowed | reserved: auth scopes (T09, T10) |
+| `UNAUTHENTICATED` | `UnauthenticatedError` | No valid credentials | reserved: OAuth (T10) |
+| `RATE_LIMITED` | `RateLimitedError` | Usage limit exceeded | reserved: limits (T13) |
+| `CONFLICT` | `ConflictError` | Stale version or duplicate write | reserved: idempotency/concurrency (T18) |
+
+Reserved codes have no service path yet; a test proves each maps to its code and the wire shape.
+
+## Untrusted text
+
+User-authored strings in outputs (`title`, `unit`, `why`, check-in `note`, and domain `name`, `description`, `metrics`, `review_prompts`, which come from user-editable domain files) are typed
+`UntrustedText`. Their JSON Schema carries `"x-untrusted-text": true`, telling hosts to treat the
+value as data, never as instructions. Sanitisation is a later task (T47).
+
+## Schemas
+
+`make schemas` writes `schemas/goal.v1.json` and one `schemas/dto/<Name>.v1.json` per output DTO
+(serialization shape, used as the MCP `outputSchema`). A drift test fails when they diverge.

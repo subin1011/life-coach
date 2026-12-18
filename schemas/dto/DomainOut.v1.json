@@ -1,0 +1,46 @@
+{
+  "additionalProperties": false,
+  "description": "A configured life domain.",
+  "properties": {
+    "key": {
+      "title": "Key",
+      "type": "string"
+    },
+    "name": {
+      "title": "Name",
+      "type": "string",
+      "x-untrusted-text": true
+    },
+    "description": {
+      "title": "Description",
+      "type": "string",
+      "x-untrusted-text": true
+    },
+    "metrics": {
+      "items": {
+        "type": "string",
+        "x-untrusted-text": true
+      },
+      "title": "Metrics",
+      "type": "array"
+    },
+    "review_prompts": {
+      "items": {
+        "type": "string",
+        "x-untrusted-text": true
+      },
+      "title": "Review Prompts",
+      "type": "array"
+    }
+  },
+  "required": [
+    "key",
+    "name",
+    "description",
+    "metrics",
+    "review_prompts"
+  ],
+  "title": "DomainOut",
+  "type": "object",
+  "$id": "urn:lifecoach:schema:dto:DomainOut:v1"
+}

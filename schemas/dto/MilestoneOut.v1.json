@@ -1,0 +1,22 @@
+{
+  "additionalProperties": false,
+  "description": "An intermediate target on the way to a goal.",
+  "properties": {
+    "on": {
+      "format": "date",
+      "title": "On",
+      "type": "string"
+    },
+    "value": {
+      "title": "Value",
+      "type": "number"
+    }
+  },
+  "required": [
+    "on",
+    "value"
+  ],
+  "title": "MilestoneOut",
+  "type": "object",
+  "$id": "urn:lifecoach:schema:dto:MilestoneOut:v1"
+}

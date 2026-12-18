@@ -12,6 +12,7 @@ from enum import Enum
 from pathlib import Path
 from typing import Any
 
+from lifecoach.dto import OUTPUT_MODELS
 from lifecoach.models import (
     GOAL_SCHEMA_VERSION,
     Goal,
@@ -23,6 +24,7 @@ from lifecoach.models import (
 
 GOAL_SCHEMA_FILE = "goal.v1.json"
 GOAL_SCHEMA_ID = "urn:lifecoach:schema:goal:v1"
+DTO_SCHEMA_DIR = "dto"
 DATE_PATTERN = r"^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
 TEXT_PATTERN = r"\S"  # at least one non-whitespace character
 
@@ -129,12 +131,32 @@ def render_goal_schema() -> str:
     return json.dumps(goal_json_schema(), indent=2) + "\n"
 
 
+def dto_json_schemas() -> dict[str, dict[str, Any]]:
+    """JSON Schema (output shape) for every output DTO, keyed by file name."""
+    schemas: dict[str, dict[str, Any]] = {}
+    for model in OUTPUT_MODELS:
+        schema = model.model_json_schema(mode="serialization")
+        schema["$id"] = f"urn:lifecoach:schema:dto:{model.__name__}:v1"
+        schemas[f"{model.__name__}.v1.json"] = schema
+    return schemas
+
+
+def render_schema(schema: dict[str, Any]) -> str:
+    """Serialise a schema exactly as it is committed (stable key order, newline)."""
+    return json.dumps(schema, indent=2) + "\n"
+
+
 def write_schemas(directory: Path) -> list[Path]:
     """Write every schema into ``directory`` and return the files written."""
-    directory.mkdir(parents=True, exist_ok=True)
-    target = directory / GOAL_SCHEMA_FILE
-    target.write_text(render_goal_schema(), encoding="utf-8")
-    return [target]
+    files = {GOAL_SCHEMA_FILE: render_goal_schema()}
+    files.update({f"{DTO_SCHEMA_DIR}/{n}": render_schema(s) for n, s in dto_json_schemas().items()})
+    written = []
+    for name, text in files.items():
+        target = directory / name
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(text, encoding="utf-8")
+        written.append(target)
+    return written
 
 
 def main(argv: list[str] | None = None) -> int:

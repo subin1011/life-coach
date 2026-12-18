@@ -1,10 +1,13 @@
+from dataclasses import replace
 from datetime import date
 
 import pytest
 
 from lifecoach.domains import DomainRegistry
-from lifecoach.models import GoalStatus, Pace
-from lifecoach.service import CoachService, GoalSpec, ValidationError
+from lifecoach.dto import CheckInOut, DomainOut, GoalOut, ProgressOut, ReviewOut, SourceInfo
+from lifecoach.errors import GoalNotFormattedError, NotFoundError, ValidationFailedError
+from lifecoach.models import GoalSource, GoalState, GoalStatus, Pace
+from lifecoach.service import CoachService, GoalSpec
 from lifecoach.storage import JsonFileRepository
 
 DEADLINE = date(2026, 4, 15)
@@ -31,18 +34,18 @@ def test_add_goal_persists(service):
 
 
 def test_add_goal_rejects_non_smart(service):
-    with pytest.raises(ValidationError) as caught:
+    with pytest.raises(ValidationFailedError) as caught:
         add(service, why="", title="")
     assert len(caught.value.issues) == 2
 
 
 def test_add_goal_rejects_unknown_domain(service):
-    with pytest.raises(KeyError):
+    with pytest.raises(NotFoundError):
         add(service, domain="nope")
 
 
 def test_check_in_unknown_goal(service):
-    with pytest.raises(KeyError, match="No goal"):
+    with pytest.raises(NotFoundError, match="No goal"):
         service.check_in("zzz", 1)
 
 
@@ -98,3 +101,30 @@ def test_check_in_finds_goal_among_several(service):
     second = add(service, title="Second")
     service.check_in(second.id, 1)
     assert [r.current for r in service.reports()] == [0, 1]
+
+
+def test_use_cases_return_dtos(service):
+    goal = add(service)
+    assert isinstance(goal, GoalOut)
+    assert goal.source == SourceInfo(kind=GoalSource.LOCAL)
+    assert isinstance(service.check_in(goal.id, 2, "ok"), CheckInOut)
+    assert isinstance(service.reports()[0], ProgressOut)
+    assert isinstance(service.weekly_review(), ReviewOut)
+    assert all(isinstance(d, DomainOut) for d in service.domains())
+
+
+def test_check_in_rejects_unformatted_goal(service):
+    draft = replace(_saved(service), state=GoalState.DRAFT)
+    service._repo.save_goal(draft)
+    with pytest.raises(GoalNotFormattedError, match="draft"):
+        service.check_in(draft.id, 1)
+
+
+def test_weekly_review_unknown_domain_is_not_found(service):
+    with pytest.raises(NotFoundError, match="Unknown domain"):
+        service.weekly_review("nope")
+
+
+def _saved(service):
+    add(service)
+    return service._repo.list_goals()[0]
