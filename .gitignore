@@ -1,0 +1,29 @@
+# --- USER DATA: never version this (see docs/ARCHITECTURE.md) ---
+userdata/
+CareerProgress/
+*.local.json
+
+# Python
+.venv/
+__pycache__/
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+build/
+dist/
+
+# Secrets / env
+.env
+.env.*
+!.env.example
+
+# OS / editor
+.DS_Store
+.idea/
+.vscode/
+
+# Claude local-only settings
+.claude/settings.local.json

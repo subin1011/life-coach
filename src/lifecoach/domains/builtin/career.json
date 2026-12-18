@@ -1,0 +1,11 @@
+{
+  "key": "career",
+  "name": "Career",
+  "description": "Skills, role progression, income, visibility and network.",
+  "metrics": ["skills_learned", "applications_sent", "interviews", "certifications", "network_contacts"],
+  "review_prompts": [
+    "What did you ship or learn this week that moves your career forward?",
+    "Which one conversation or application would make the biggest difference next week?",
+    "What is blocking you, and who could unblock it?"
+  ]
+}
