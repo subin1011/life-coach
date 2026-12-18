@@ -8,8 +8,8 @@ description: Python code review instructions for this repo. Use for any request 
 Apply, in order, and cite file:line for each finding:
 
 1. **Run the gates:** `make check` (ruff, mypy --strict, pytest at 100% coverage). Any failure is blocking.
-2. **Privacy (blocking):** no user data, secrets or real personal content anywhere in the diff; user
-   data paths stay git-ignored (`git status` clean of `userdata/`, `CareerProgress/`).
+2. **Privacy (blocking):** no user data, secrets or real personal content anywhere in the diff;
+   apply the shared data-safety requirements in `AGENTS.md`.
 3. **Engineering** (`python-principal-engineer`): types, DI, error handling, determinism, stdlib-first.
 4. **Design** (`clean-code-solid-patterns`): SRP/OCP/LSP/ISP/DIP, naming, duplication, pattern fit.
 5. **Tests** (`python-unit-testing`): behaviour-focused, deterministic, edge and error paths, no gaming of coverage.

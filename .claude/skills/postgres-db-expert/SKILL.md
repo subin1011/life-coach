@@ -98,7 +98,7 @@ Follow `python-unit-testing`. Unit-test the repository against a **fake connecti
 Protocol; run schema/migration and integration tests against a real throwaway Postgres
 (testcontainers or `pg_tmp`), marked `@pytest.mark.integration` and kept out of the 100% unit
 coverage gate only if the project config says so. Synthetic data only (`generate_series`);
-never user data (see CLAUDE.md).
+never user data (see `AGENTS.md`).
 
 ## 9. Deliverable checklist
 - [ ] Requirements and top queries stated; trade-offs and assumptions explicit.
@@ -106,5 +106,5 @@ never user data (see CLAUDE.md).
 - [ ] Every top query has a supporting index and an `EXPLAIN ANALYZE` justification.
 - [ ] Migration is online-safe and reversible by a follow-up migration.
 - [ ] Python uses parameterised queries, pooled connections, explicit transactions.
-- [ ] Tests added, `make check` green, `git status` shows no user data staged.
+- [ ] Tests added, `make check` green, and the shared data-safety requirements in `AGENTS.md` are met.
 - [ ] Not a substitute for a DBA review on production capacity or HA/backup design; say so.

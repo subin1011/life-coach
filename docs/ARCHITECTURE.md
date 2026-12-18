@@ -14,7 +14,7 @@ userdata/          ALL user data. git-ignored.
 
 ## Principles
 - **Deterministic work is code.** SMART validation, milestone maths, pace and streaks are Python
-  with tests. The AI (Claude) handles judgment: conversation, motivation, trade-offs, reframing.
+  with tests. The AI assistant handles judgment: conversation, motivation, trade-offs, reframing.
 - **Domains are data.** Career, fitness, finance, relationships are JSON configs (metrics, review
   prompts). User-defined domains live in `userdata/domains/` and override built-ins.
 - **Storage is a port.** Business logic depends on `storage.Repository`. Moving to Postgres means
@@ -26,8 +26,8 @@ userdata/          ALL user data. git-ignored.
 1. Local CLI + JSON files (now).
 2. `PostgresRepository` against `db/schema.sql`, user_id from auth.
 3. API layer (e.g. FastAPI) over `CoachService`; web/mobile or installable app (TBD).
-4. Convert this repo into a Claude Project: `CLAUDE.md` + `.claude/skills/` are the project
-   instructions/knowledge, and the CLI/service becomes the tool surface.
+4. Support AI coding and coaching harnesses through shared `AGENTS.md` guidance, with
+   model-specific entry points and the CLI/service as the tool surface.
 
 ## Adding a life domain
 1. Create `src/lifecoach/domains/builtin/<key>.json` (or `userdata/domains/<key>.json` for private).

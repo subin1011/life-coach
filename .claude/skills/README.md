@@ -1,7 +1,7 @@
 # Skills
 
 Each skill is a folder `<name>/SKILL.md` with `name` and `description` frontmatter. To add one,
-copy an existing folder, edit the frontmatter and body, and reference it from `CLAUDE.md`.
+copy an existing folder, edit the frontmatter and body, and add its task mapping to `AGENTS.md`.
 
 Current: python-principal-engineer, clean-code-solid-patterns, python-unit-testing,
 python-code-review, life-coach-domains, postgres-db-expert.
