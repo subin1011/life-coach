@@ -22,6 +22,7 @@ pytestmark = pytest.mark.integration
 ROOT = Path(__file__).resolve().parents[1]
 ADMIN_URL = os.environ.get("LIFECOACH_TEST_DATABASE_URL")
 USER_TABLES = ("users", "domains", "goals", "check_ins", "reminders", "audit_log")
+A, B = uuid.uuid4(), uuid.uuid4()
 BASE = datetime(2026, 1, 1, tzinfo=timezone.utc)
 
 SNAPSHOT_QUERIES = {
@@ -362,3 +363,92 @@ def test_list_goals_query_is_served_by_the_user_updated_index(db: psycopg.Connec
     assert "goals_user_updated_idx" in plan, plan
     assert "Seq Scan" not in plan, plan
     assert "Sort" not in plan, plan
+
+
+def test_upgrade_refuses_a_check_in_owned_by_another_user_than_its_goal() -> None:
+    with throwaway_database() as name:
+        alembic(name, "upgrade", "0001")
+        with connect(name) as conn:
+            conn.execute(
+                "INSERT INTO users (id, email) VALUES (%s, 'a@x.test'), (%s, 'b@x.test')", (A, B)
+            )
+            conn.execute(
+                "INSERT INTO goals (id, user_id, domain_key, title, unit, start_value,"
+                " target_value, start_date, deadline)"
+                " VALUES ('g', %s, 'c', 't', 'u', 0, 1, '2026-01-01', '2026-02-01')",
+                (A,),
+            )
+            conn.execute(
+                "INSERT INTO check_ins (user_id, goal_id, on_date, value)"
+                " VALUES (%s, 'g', '2026-01-02', 1)",
+                (B,),
+            )
+            conn.commit()
+        with pytest.raises(subprocess.CalledProcessError) as raised:
+            alembic(name, "upgrade", "head")
+        assert "belong to a different user" in raised.value.stderr
+
+
+def test_upgrade_refuses_a_preexisting_app_role_that_bypasses_rls() -> None:
+    with throwaway_database() as name, psycopg.connect(ADMIN_URL or "", autocommit=True) as admin:
+        admin.execute("ALTER ROLE lifecoach_app BYPASSRLS")
+        try:
+            with pytest.raises(subprocess.CalledProcessError) as raised:
+                alembic(name, "upgrade", "head")
+            assert "must not be SUPERUSER or BYPASSRLS" in raised.value.stderr
+        finally:
+            admin.execute("ALTER ROLE lifecoach_app NOBYPASSRLS")
+
+
+def test_the_table_owner_is_subject_to_forced_rls() -> None:
+    with throwaway_database() as name, connect(name) as conn:
+        alembic(name, "upgrade", "head")
+        conn.execute("CREATE ROLE lc_owner_probe LOGIN")
+        conn.execute("ALTER TABLE goals OWNER TO lc_owner_probe")
+        conn.commit()
+        add_goal(conn, add_user(conn, "sub-alice"), "g-alice")
+        conn.execute("SET ROLE lc_owner_probe")
+        assert count(conn, "SELECT 1 FROM goals") == 0
+        conn.execute("RESET ROLE")
+        conn.rollback()
+        conn.execute("ALTER TABLE goals OWNER TO CURRENT_USER")
+        conn.execute("DROP ROLE lc_owner_probe")
+        conn.commit()
+
+
+def test_a_malformed_user_context_errors_instead_of_leaking(db: psycopg.Connection[Any]) -> None:
+    add_goal(db, add_user(db, "sub-alice"), "g-alice")
+    db.execute("SET ROLE lifecoach_app")
+    db.execute("SELECT set_config('app.user_id', 'not-a-uuid', false)")
+    with pytest.raises(errors.InvalidTextRepresentation), db.transaction():
+        db.execute("SELECT 1 FROM goals").fetchall()
+
+
+def test_other_users_reminders_and_audit_rows_are_invisible_and_user_id_is_immutable(
+    db: psycopg.Connection[Any],
+) -> None:
+    alice, bob = add_user(db, "sub-alice"), add_user(db, "sub-bob")
+    db.execute(
+        "INSERT INTO reminders (user_id, channel, cadence) VALUES (%s, 'pull', '{}')", (bob,)
+    )
+    db.execute(
+        "INSERT INTO audit_log (user_id, tool, outcome, request_id) VALUES (%s, 't', 'ok', 'r')",
+        (bob,),
+    )
+    db.execute(
+        "INSERT INTO reminders (user_id, channel, cadence) VALUES (%s, 'pull', '{}')", (alice,)
+    )
+    with acting_as(db, alice):
+        assert count(db, "SELECT 1 FROM reminders") == 1
+        assert count(db, "SELECT 1 FROM audit_log") == 0
+        with pytest.raises(errors.InsufficientPrivilege), db.transaction():
+            db.execute("UPDATE reminders SET user_id = %s", (bob,))
+
+
+def test_the_app_cannot_rewrite_its_identity_columns(db: psycopg.Connection[Any]) -> None:
+    alice = add_user(db, "sub-alice")
+    with acting_as(db, alice):
+        db.execute("UPDATE users SET timezone = 'Asia/Kolkata'")
+        for column in ("idp_subject", "id"):
+            with pytest.raises(errors.InsufficientPrivilege), db.transaction():
+                db.execute(f"UPDATE users SET {column} = {column}")  # noqa: S608

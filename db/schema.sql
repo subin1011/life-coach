@@ -3,7 +3,13 @@
 -- Security keyed on the `app.user_id` setting, which the app sets per transaction:
 --     SELECT set_config('app.user_id', '<uuid>', true);
 -- RLS is ENABLED and FORCED, and the application connects as `lifecoach_app`, which owns nothing.
--- With no `app.user_id` set, every user-owned table reads as empty and rejects writes (fail closed).
+-- With no `app.user_id` set, every user-owned table reads as empty and rejects writes (fail closed);
+-- a malformed value raises an error instead. Set both `app.user_id` and `app.idp_subject` with
+-- set_config(..., true) (transaction-local) so pooled connections never leak a previous identity.
+-- The app must connect as (or SET ROLE to) `lifecoach_app`, never as the owner or a superuser.
+-- Maintenance that must cross tenants (seeding built-in domains, a reminder dispatcher) needs its
+-- own BYPASSRLS role: FORCE means even the owner sees no rows without `app.user_id`.
+-- Deleting a user cascades to all their rows, audit_log included (privacy-rights deletion, T51).
 -- Not applied by the local CLI, which uses JsonFileRepository under LIFECOACH_DATA_DIR.
 -- tests/test_migrations.py proves this file and the migration chain produce the same schema.
 
@@ -154,6 +160,8 @@ CREATE POLICY audit_log_select ON audit_log FOR SELECT USING (user_id = app_user
 CREATE POLICY audit_log_insert ON audit_log FOR INSERT WITH CHECK (user_id = app_user_id());
 
 GRANT USAGE ON SCHEMA public TO lifecoach_app;
-GRANT SELECT, INSERT, UPDATE, DELETE ON users, domains, goals, check_ins, reminders TO lifecoach_app;
+-- users: identity columns (id, idp_subject, created_at) are immutable for the app.
+GRANT SELECT, INSERT, DELETE, UPDATE (email, timezone) ON users TO lifecoach_app;
+GRANT SELECT, INSERT, UPDATE, DELETE ON domains, goals, check_ins, reminders TO lifecoach_app;
 GRANT SELECT, INSERT ON audit_log TO lifecoach_app;
 GRANT USAGE ON SEQUENCE check_ins_id_seq, audit_log_id_seq TO lifecoach_app;

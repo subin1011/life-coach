@@ -5,7 +5,10 @@ Revises: 0001
 
 Online-safe where cheap: columns are added with constant defaults (no table rewrite), the new
 foreign keys are validated in the same transaction (the tables are small at this stage) and the
-role/grant statements are idempotent. ``downgrade`` is lossy for users created through an IdP
+role/grant statements are idempotent. Run it as a role that may CREATE ROLE (or create
+``lifecoach_app`` beforehand as NOLOGIN, non-superuser, NOBYPASSRLS; a pre-existing role that is
+SUPERUSER or BYPASSRLS aborts the upgrade). Grant ``lifecoach_app`` to the login role the app
+connects with, and have the app ``SET ROLE lifecoach_app`` (or connect as it). ``downgrade`` is lossy for users created through an IdP
 (their ``email`` is back-filled with a placeholder) and leaves the cluster-wide
 ``lifecoach_app`` role in place, because other databases may still use it.
 """
@@ -25,6 +28,10 @@ UPGRADE = (
     BEGIN
         IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'lifecoach_app') THEN
             CREATE ROLE lifecoach_app NOLOGIN NOSUPERUSER NOBYPASSRLS;
+        ELSIF EXISTS (
+            SELECT FROM pg_roles WHERE rolname = 'lifecoach_app' AND (rolsuper OR rolbypassrls)
+        ) THEN
+            RAISE EXCEPTION 'role lifecoach_app must not be SUPERUSER or BYPASSRLS';
         END IF;
     END
     $$
@@ -33,6 +40,21 @@ UPGRADE = (
     CREATE FUNCTION app_user_id() RETURNS uuid
         LANGUAGE sql STABLE
         AS $$ SELECT NULLIF(current_setting('app.user_id', true), '')::uuid $$
+    """,
+    # The baseline never enforced that a check-in's user matches its goal's user. Fail loudly
+    # with the offending ids rather than silently re-owning rows.
+    """
+    DO $$
+    DECLARE bad text;
+    BEGIN
+        SELECT string_agg(c.id::text, ', ') INTO bad FROM check_ins c
+            JOIN goals g ON g.id = c.goal_id WHERE g.user_id <> c.user_id;
+        IF bad IS NOT NULL THEN
+            RAISE EXCEPTION 'check_ins ids [%] belong to a different user than their goal; '
+                'fix or delete them, then re-run', bad;
+        END IF;
+    END
+    $$
     """,
     # users: identify by IdP subject; email becomes optional legacy data.
     "ALTER TABLE users ADD COLUMN idp_subject TEXT",
@@ -144,10 +166,9 @@ UPGRADE = (
     "CREATE POLICY audit_log_select ON audit_log FOR SELECT USING (user_id = app_user_id())",
     "CREATE POLICY audit_log_insert ON audit_log FOR INSERT WITH CHECK (user_id = app_user_id())",
     "GRANT USAGE ON SCHEMA public TO lifecoach_app",
-    """
-    GRANT SELECT, INSERT, UPDATE, DELETE
-        ON users, domains, goals, check_ins, reminders TO lifecoach_app
-    """,
+    # users: identity columns (id, idp_subject, created_at) are immutable for the app.
+    "GRANT SELECT, INSERT, DELETE, UPDATE (email, timezone) ON users TO lifecoach_app",
+    "GRANT SELECT, INSERT, UPDATE, DELETE ON domains, goals, check_ins, reminders TO lifecoach_app",
     "GRANT SELECT, INSERT ON audit_log TO lifecoach_app",
     "GRANT USAGE ON SEQUENCE check_ins_id_seq, audit_log_id_seq TO lifecoach_app",
 )
