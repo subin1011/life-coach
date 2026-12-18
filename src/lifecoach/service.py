@@ -18,7 +18,12 @@ from lifecoach.dto import (
     goal_out,
     milestone_out,
 )
-from lifecoach.errors import GoalNotFormattedError, NotFoundError, ValidationFailedError
+from lifecoach.errors import (
+    ConflictError,
+    GoalNotFormattedError,
+    NotFoundError,
+    ValidationFailedError,
+)
 from lifecoach.frameworks import progress
 from lifecoach.frameworks.breakdown import milestones
 from lifecoach.frameworks.smart import validate_goal
@@ -99,7 +104,7 @@ class CoachService:
         rising = goal.target_value > goal.start_value
         reached = value >= goal.target_value if rising else value <= goal.target_value
         if reached:
-            self._repo.save_goal(_with_status(goal, GoalStatus.DONE))
+            self._mark_done(goal)
         return CheckInOut(goal_id=entry.goal_id, on=entry.on, value=entry.value, note=entry.note)
 
     def reports(self) -> list[ProgressOut]:
@@ -122,6 +127,16 @@ class CoachService:
     def domains(self) -> list[DomainOut]:
         """All configured life domains."""
         return [domain_out(domain) for domain in self._domains.all()]
+
+    def _mark_done(self, goal: Goal) -> None:
+        """Mark ``goal`` done; if it changed since it was read, re-read once and retry.
+
+        The check-in is already stored, so a lost race must not surface as a failed check-in.
+        """
+        try:
+            self._repo.save_goal(_with_status(goal, GoalStatus.DONE))
+        except ConflictError:
+            self._repo.save_goal(_with_status(self._find(goal.id), GoalStatus.DONE))
 
     def _domain(self, key: str) -> Domain:
         try:

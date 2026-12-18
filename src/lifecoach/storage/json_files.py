@@ -5,20 +5,21 @@ from __future__ import annotations
 import json
 from collections.abc import Callable
 from dataclasses import replace
-from datetime import datetime, timezone
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 
 from lifecoach.errors import NotFoundError
 from lifecoach.models import CheckIn, Goal, GoalSource
-from lifecoach.storage.base import Repository, check_version, next_version, validate_user_id
+from lifecoach.storage.base import (
+    Repository,
+    check_version,
+    next_version,
+    utc_now,
+    validate_user_id,
+)
 
 LOCAL_USER_ID = "local"
-
-
-def utc_now() -> datetime:
-    """Current time as an aware UTC datetime (the default repository clock)."""
-    return datetime.now(timezone.utc)
 
 
 class JsonFileRepository(Repository):

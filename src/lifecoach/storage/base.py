@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import re
 from abc import ABC, abstractmethod
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 
 from lifecoach.errors import ConflictError, NotFoundError, ValidationFailedError
 from lifecoach.models import CheckIn, Goal
@@ -21,6 +21,11 @@ def validate_user_id(user_id: str) -> str:
     if not _SAFE_USER_ID.fullmatch(user_id):
         raise ValidationFailedError(["user_id must be 1-128 letters, digits, '_' or '-'."])
     return user_id
+
+
+def utc_now() -> datetime:
+    """Current time as an aware UTC datetime (the default repository clock)."""
+    return datetime.now(timezone.utc)
 
 
 def next_version(previous: datetime | None, now: datetime) -> datetime:

@@ -39,15 +39,14 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from lifecoach.errors import ConflictError, NotFoundError, ValidationFailedError
 from lifecoach.models import CheckIn, Goal, GoalSource, GoalState, GoalStatus
-from lifecoach.storage.base import Repository, check_version, next_version
-from lifecoach.storage.json_files import utc_now
+from lifecoach.storage.base import Repository, check_version, next_version, utc_now
 from lifecoach.storage.registry import RepositoryFactory, StoreOwner
 
 APP_ROLE = "lifecoach_app"
 
 _metadata = MetaData()
 
-# Mirrors db/schema.sql; tests/test_postgres_storage.py fails when the two drift apart.
+# Mirrors db/schema.sql; tests/test_postgres_storage.py fails when the column names drift apart.
 GOALS = Table(
     "goals",
     _metadata,

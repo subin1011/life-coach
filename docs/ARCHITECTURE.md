@@ -79,5 +79,8 @@ PostgreSQL both run it unchanged.
   from the goal's dates, and the file store has no equivalent. Add persistence only if milestones
   become user-editable.
 - **Ordering.** Goals come back in creation order (PostgreSQL orders by ULID id, which sorts by
-  creation time). Check-ins come back by date, then arrival.
+  creation time to the millisecond; goals created in the same millisecond may swap). Check-ins come back by date, then arrival.
 - Enable the cloud store with `registry.register(StoreKind.CLOUD, postgres_factory(sessions))`.
+- Legacy local goals have no `updated_at`; they can be updated with a `None` token and get their
+  first token on that write (so a `None`-token create over such a row cannot be told apart).
+- A user must already have a `users` row (provisioned by auth, T09/T10) before writing cloud data.
