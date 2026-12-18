@@ -5,7 +5,7 @@ src/lifecoach/
   models.py        pure dataclasses (Goal, CheckIn, Domain, Milestone)
   domains/         DomainRegistry + builtin/*.json  (add a life area = add a JSON file)
   frameworks/      deterministic coaching logic: smart.py, breakdown.py, progress.py
-  storage/         Repository (port) + JsonFileRepository (adapter); Postgres adapter later
+  storage/         Repository (port) + JsonFileRepository and PostgresRepository (adapters)
                    StoreRegistry.get(StoreKind, owner) -> user-scoped Repository; the service
                    only ever receives a repository. Unconfigured store -> STORE_NOT_CONFIGURED
   ids.py           ULID goal ids (globally unique, so cross-store copies cannot collide)
@@ -30,7 +30,7 @@ userdata/          ALL user data. git-ignored.
 Decisions are recorded in [docs/adr](adr/README.md).
 
 1. Local CLI + JSON files (now).
-2. `PostgresRepository` against `db/schema.sql`, user_id from auth.
+2. `PostgresRepository` (done, T08) against `db/schema.sql`; user_id comes from auth (T09).
 3. API layer (e.g. FastAPI) over `CoachService`; web/mobile or installable app (TBD).
 4. MCP: a remote cloud coach (OAuth, Postgres) and a local stdio server (file store plus
    formatter), sharing one server factory. See [ADR-0001](adr/0001-two-mcp-servers.md),
@@ -59,3 +59,28 @@ need a clock (deadline in the future, horizon length) stay in `validate_goal`.
 
 Every `CoachService` use-case returns a DTO from `dto.py` and signals failure with a
 `CoachError` subclass carrying a stable `ErrorCode`. See [ERRORS.md](ERRORS.md).
+
+## Repository contract (T08)
+
+`tests/storage_contract.py` is the behavioural spec for every `Repository`; the file store and
+PostgreSQL both run it unchanged.
+
+- **Optimistic concurrency.** `Goal.updated_at` is the version token. `save_goal` returns the goal
+  as stored with a new, strictly greater `updated_at`. Pass back the goal you read to update it;
+  `updated_at=None` creates. A stale token, or creating an id that is taken, raises `CONFLICT`;
+  updating a goal that does not exist raises `NOT_FOUND`.
+- **Provenance.** Each store stamps its own `source` (`cloud` for PostgreSQL, `local` for files).
+- **Isolation.** `PostgresRepository` runs every call in one transaction that switches to the
+  non-owner `lifecoach_app` role and sets `app.user_id` locally, so RLS applies even on an owner
+  connection. A goal id is globally unique, and a clash with another user's id is indistinguishable
+  from a clash with your own.
+- **Milestones are derived, not stored.** They are a pure function of the goal
+  (`frameworks.breakdown.milestones`); a table would be a second source of truth that could drift
+  from the goal's dates, and the file store has no equivalent. Add persistence only if milestones
+  become user-editable.
+- **Ordering.** Goals come back in creation order (PostgreSQL orders by ULID id, which sorts by
+  creation time to the millisecond; goals created in the same millisecond may swap). Check-ins come back by date, then arrival.
+- Enable the cloud store with `registry.register(StoreKind.CLOUD, postgres_factory(sessions))`.
+- Legacy local goals have no `updated_at`; they can be updated with a `None` token and get their
+  first token on that write (so a `None`-token create over such a row cannot be told apart).
+- A user must already have a `users` row (provisioned by auth, T09/T10) before writing cloud data.

@@ -29,7 +29,7 @@ model-specific entry points to that shared guidance.
 
 The app is built on **FastAPI** (HTTP API) with **SQLAlchemy 2 + Alembic** on **PostgreSQL**
 (psycopg 3) and **pydantic-settings** for config. The existing CLI and the `Repository` port stay
-as they are; the Postgres repository will plug in behind the same port.
+as they are; `PostgresRepository` plugs in behind the same port (`StoreKind.CLOUD`).
 
 - Environments: `local`, `staging`, `production`, selected with `LIFECOACH_ENV`. Only `local` is
   enabled; the others fail fast with a clear error until they are provisioned.
@@ -37,7 +37,7 @@ as they are; the Postgres repository will plug in behind the same port.
   `make db-upgrade` and `make run` (http://127.0.0.1:8000/health, `/health/db`, `/docs`).
 - Local database `lifecoach_local` lives in the Docker Postgres container on 127.0.0.1:5432.
 - Migrations: `migrations/` (Alembic). `0001` applies a frozen snapshot (`migrations/sql/0001_baseline.sql`); `db/schema.sql` is the current target schema (users, goals, check-ins, reminders, audit log, Row Level Security) and a test proves it matches `alembic upgrade head`.
-- Migration tests need a throwaway Postgres: set `LIFECOACH_TEST_DATABASE_URL` to a superuser URL (see `.env.example`); without it they skip.
+- Migration and `PostgresRepository` tests need a throwaway Postgres: set `LIFECOACH_TEST_DATABASE_URL` to a superuser URL (see `.env.example`); without it they skip and `make test` leaves `storage/postgres.py` out of the coverage gate (CI and `make check` with the variable set keep 100%).
 - MCP: requires Python 3.10+ (MCP SDK). `lifecoach-mcp-local` (or `python -m lifecoach.mcp.local`)
   serves a stdio MCP server; the API mounts streamable HTTP at `/mcp`. Only a `ping` tool exists
   so far; `/mcp` is unauthenticated until the OAuth task lands, so do not expose it publicly. Set `LIFECOACH_MCP_ALLOWED_HOSTS` when serving under a non-loopback hostname.

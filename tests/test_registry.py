@@ -29,8 +29,9 @@ class FakeRepository(Repository):
         self.goals: dict[str, Goal] = {}
         self.check_ins: list[CheckIn] = []
 
-    def save_goal(self, goal: Goal) -> None:
+    def save_goal(self, goal: Goal) -> Goal:
         self.goals[goal.id] = goal
+        return goal
 
     def list_goals(self) -> list[Goal]:
         return list(self.goals.values())
@@ -54,16 +55,16 @@ SPEC = GoalSpec(
 
 def test_local_store_is_a_user_scoped_file_repository(tmp_path, goal):
     registry = StoreRegistry.for_local(tmp_path)
-    registry.get(StoreKind.LOCAL, Owner("alice")).save_goal(goal)
-    assert registry.get(StoreKind.LOCAL, Owner("alice")).list_goals() == [goal]
+    saved = registry.get(StoreKind.LOCAL, Owner("alice")).save_goal(goal)
+    assert registry.get(StoreKind.LOCAL, Owner("alice")).list_goals() == [saved]
     assert registry.get(StoreKind.LOCAL, Owner("bob")).list_goals() == []
     assert (tmp_path / "users" / "alice" / "goals.json").exists()
 
 
 def test_default_local_owner_matches_legacy_location(tmp_path, goal):
-    JsonFileRepository(tmp_path).save_goal(goal)
+    saved = JsonFileRepository(tmp_path).save_goal(goal)
     repo = StoreRegistry.for_local(tmp_path).get(StoreKind.LOCAL, LocalOwner())
-    assert repo.list_goals() == [goal]
+    assert repo.list_goals() == [saved]
 
 
 def test_unconfigured_cloud_store_raises_typed_error(tmp_path):

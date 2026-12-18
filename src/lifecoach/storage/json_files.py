@@ -3,11 +3,21 @@
 from __future__ import annotations
 
 import json
+from collections.abc import Callable
+from dataclasses import replace
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 
-from lifecoach.models import CheckIn, Goal
-from lifecoach.storage.base import Repository, validate_user_id
+from lifecoach.errors import NotFoundError
+from lifecoach.models import CheckIn, Goal, GoalSource
+from lifecoach.storage.base import (
+    Repository,
+    check_version,
+    next_version,
+    utc_now,
+    validate_user_id,
+)
 
 LOCAL_USER_ID = "local"
 
@@ -15,26 +25,43 @@ LOCAL_USER_ID = "local"
 class JsonFileRepository(Repository):
     """Stores ``<root>/users/<user_id>/{goals,checkins}.json``."""
 
-    def __init__(self, root: Path, user_id: str = LOCAL_USER_ID) -> None:
+    def __init__(
+        self, root: Path, user_id: str = LOCAL_USER_ID, clock: Callable[[], datetime] = utc_now
+    ) -> None:
         """Create the repository for one user under ``root``.
 
-        Raises :class:`ValidationFailedError` when ``user_id`` could escape its own folder.
+        ``clock`` stamps version tokens. Raises :class:`ValidationFailedError` when ``user_id``
+        could escape its own folder.
         """
         validate_user_id(user_id)
         self._dir = root / "users" / user_id
+        self._clock = clock
 
-    def save_goal(self, goal: Goal) -> None:
-        """Insert or replace a goal by id."""
+    def save_goal(self, goal: Goal) -> Goal:
+        """Create or update a goal; see :meth:`Repository.save_goal` for the version contract.
+
+        Single-user store: the read-compare-write is atomic per file replace but not locked
+        across processes.
+        """
         goals = {g.id: g for g in self.list_goals()}
-        goals[goal.id] = goal
+        stored = goals.get(goal.id)
+        previous = stored.updated_at if stored else None
+        check_version(goal.id, exists=stored is not None, stored=previous, expected=goal.updated_at)
+        saved = replace(
+            goal, source=GoalSource.LOCAL, updated_at=next_version(previous, self._clock())
+        )
+        goals[goal.id] = saved
         self._write("goals.json", [g.to_dict() for g in goals.values()])
+        return saved
 
     def list_goals(self) -> list[Goal]:
         """All goals in insertion order."""
         return [Goal.from_dict(raw) for raw in self._read("goals.json")]
 
     def add_check_in(self, check_in: CheckIn) -> None:
-        """Append a check-in."""
+        """Append a check-in. Raises :class:`NotFoundError` when the goal does not exist."""
+        if all(g.id != check_in.goal_id for g in self.list_goals()):
+            raise NotFoundError(f"No goal with id '{check_in.goal_id}'")
         rows = self._read("checkins.json")
         rows.append(check_in.to_dict())
         self._write("checkins.json", rows)

@@ -1,32 +1,23 @@
 import json
 from dataclasses import replace
-from datetime import date
+
+import pytest
 
 from lifecoach.config import data_dir
-from lifecoach.models import CheckIn
+from lifecoach.models import GoalSource
 from lifecoach.storage import JsonFileRepository
+from storage_contract import RepositoryContract
 
 
-def test_goal_save_and_update(tmp_path, goal):
-    repo = JsonFileRepository(tmp_path)
-    assert repo.list_goals() == []
-    repo.save_goal(goal)
-    repo.save_goal(replace(goal, title="Renamed"))
-    assert [g.title for g in repo.list_goals()] == ["Renamed"]
+class TestJsonFileRepositoryContract(RepositoryContract):
+    store_source = GoalSource.LOCAL
 
+    @pytest.fixture
+    def make_repo(self, tmp_path):
+        def build(user_key, clock=None):
+            return JsonFileRepository(tmp_path, user_key, **({"clock": clock} if clock else {}))
 
-def test_check_ins_sorted_and_filtered(tmp_path):
-    repo = JsonFileRepository(tmp_path)
-    repo.add_check_in(CheckIn("a", date(2026, 1, 5), 2))
-    repo.add_check_in(CheckIn("b", date(2026, 1, 1), 1))
-    repo.add_check_in(CheckIn("a", date(2026, 1, 2), 1))
-    assert [c.on.day for c in repo.list_check_ins()] == [1, 2, 5]
-    assert [c.value for c in repo.list_check_ins("a")] == [1, 2]
-
-
-def test_users_are_isolated(tmp_path, goal):
-    JsonFileRepository(tmp_path, "alice").save_goal(goal)
-    assert JsonFileRepository(tmp_path, "bob").list_goals() == []
+        return build
 
 
 def test_data_dir_env_and_default(monkeypatch):

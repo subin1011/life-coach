@@ -128,3 +128,27 @@ def test_weekly_review_unknown_domain_is_not_found(service):
 def _saved(service):
     add(service)
     return service._repo.list_goals()[0]
+
+
+def test_add_goal_reports_the_goal_as_stored(service):
+    created = add(service)
+    assert created.updated_at is not None
+    assert created.updated_at == service._repo.list_goals()[0].updated_at
+
+
+def test_check_in_survives_a_concurrent_goal_change(service):
+    goal = add(service)
+    repo = service._repo
+    original_save = repo.save_goal
+    state = {"raced": False}
+
+    def racing_save(g):
+        if not state["raced"]:
+            state["raced"] = True
+            original_save(replace(repo.list_goals()[0], why="Edited elsewhere"))
+        return original_save(g)
+
+    repo.save_goal = racing_save
+    service.check_in(goal.id, 10)
+    assert repo.list_goals()[0].status is GoalStatus.DONE
+    assert len(repo.list_check_ins()) == 1
