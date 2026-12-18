@@ -33,6 +33,14 @@ class GoalState(str, Enum):
     ARCHIVED = "archived"
 
 
+class ReviewCadence(str, Enum):
+    """How often a formatted goal is reviewed (part of the formatted-goal contract)."""
+
+    WEEKLY = "weekly"
+    BIWEEKLY = "biweekly"
+    MONTHLY = "monthly"
+
+
 GOAL_SCHEMA_VERSION = 1
 
 
