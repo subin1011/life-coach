@@ -12,7 +12,7 @@ from mcp.server.fastmcp import FastMCP
 from mcp.shared.memory import create_connected_server_and_client_session
 
 from lifecoach.api import create_app
-from lifecoach.auth import current_principal
+from lifecoach.auth import current_principal, local_principal, principal_scope
 from lifecoach.errors import UnauthenticatedError
 from lifecoach.mcp import build_server, local
 from lifecoach.mcp.server import DEFAULT_INSTRUCTIONS, DEFAULT_NAME
@@ -149,3 +149,16 @@ def test_trailing_slash_redirects_to_the_mcp_endpoint() -> None:
 def test_default_allowed_origins_are_loopback_only() -> None:
     origins = Settings(_env_file=None).mcp_allowed_origins  # type: ignore[call-arg]
     assert origins == list(DEFAULT_MCP_ALLOWED_ORIGINS)
+
+
+def test_tool_handlers_see_the_active_principal() -> None:
+    server = build_server()
+    server.add_tool(lambda: current_principal().user_id, name="whoami")
+
+    async def call() -> str:
+        async with create_connected_server_and_client_session(server._mcp_server) as client:
+            result = await client.call_tool("whoami", {})
+            return str(result.content[0].text)  # type: ignore[union-attr]
+
+    with principal_scope(local_principal("solo")):
+        assert asyncio.run(call()) == "solo"

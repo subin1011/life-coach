@@ -5,9 +5,12 @@ from __future__ import annotations
 from enum import Enum
 from functools import lru_cache
 
-from pydantic import Field
+from pydantic import Field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from sqlalchemy.engine import URL
+
+from lifecoach.storage.base import validate_user_id
+from lifecoach.storage.json_files import LOCAL_USER_ID
 
 
 class Environment(str, Enum):
@@ -43,12 +46,17 @@ class Settings(BaseSettings):
     db_password: str = Field(default="", repr=False)
     database_url: str | None = Field(default=None, repr=False)
 
-    local_user_id: str = "local"
+    local_user_id: str = LOCAL_USER_ID
 
     mcp_allowed_hosts: list[str] = Field(default_factory=lambda: list(DEFAULT_MCP_ALLOWED_HOSTS))
     mcp_allowed_origins: list[str] = Field(
         default_factory=lambda: list(DEFAULT_MCP_ALLOWED_ORIGINS)
     )
+
+    @field_validator("local_user_id")
+    @classmethod
+    def _safe_local_user_id(cls, value: str) -> str:
+        return validate_user_id(value)
 
     @property
     def sqlalchemy_url(self) -> str:

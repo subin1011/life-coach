@@ -50,3 +50,11 @@ def test_get_settings_is_cached_and_reads_env(monkeypatch: pytest.MonkeyPatch) -
     with pytest.raises(EnvironmentNotEnabledError):
         get_settings()
     get_settings.cache_clear()
+
+
+def test_local_user_id_defaults_and_is_validated() -> None:
+    from lifecoach.errors import ValidationFailedError  # noqa: PLC0415
+
+    assert make().local_user_id == "local"
+    with pytest.raises(ValidationFailedError):
+        make(local_user_id="../x")

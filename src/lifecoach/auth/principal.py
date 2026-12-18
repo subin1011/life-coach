@@ -11,10 +11,10 @@ from __future__ import annotations
 from collections.abc import Iterable, Iterator
 from contextlib import contextmanager
 from contextvars import ContextVar
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from enum import Enum
 
-from lifecoach.errors import ForbiddenError, UnauthenticatedError
+from lifecoach.errors import ForbiddenError, UnauthenticatedError, ValidationFailedError
 from lifecoach.storage.base import Repository, validate_user_id
 from lifecoach.storage.json_files import LOCAL_USER_ID
 from lifecoach.storage.registry import StoreKind, StoreRegistry
@@ -35,12 +35,16 @@ class Principal:
     """
 
     user_id: str
+    scopes: frozenset[str]
     auth_method: AuthMethod
-    scopes: frozenset[str] = field(default_factory=frozenset)
 
     def __post_init__(self) -> None:
         """Reject unsafe user ids and normalise scopes to an immutable set."""
         validate_user_id(self.user_id)
+        if isinstance(self.scopes, str | bytes):
+            raise ValidationFailedError(
+                ["scopes must be a collection of scope names, not a string."]
+            )
         object.__setattr__(self, "scopes", frozenset(self.scopes))
 
     def has_scope(self, scope: str) -> bool:
@@ -76,7 +80,7 @@ def principal_scope(principal: Principal) -> Iterator[Principal]:
 
 def local_principal(user_id: str = LOCAL_USER_ID, scopes: Iterable[str] = ()) -> Principal:
     """The fixed principal of a single-user local process (stdio server, CLI)."""
-    return Principal(user_id, AuthMethod.LOCAL, frozenset(scopes))
+    return Principal(user_id, frozenset(scopes), AuthMethod.LOCAL)
 
 
 def repository_for_principal(registry: StoreRegistry, kind: StoreKind) -> Repository:

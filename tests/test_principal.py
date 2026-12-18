@@ -1,5 +1,6 @@
 import asyncio
 import inspect
+import json
 from pathlib import Path
 
 import pytest
@@ -31,8 +32,8 @@ def test_missing_principal_is_unauthenticated() -> None:
 
 
 def test_scope_sets_and_resets_principal() -> None:
-    alice = Principal("alice", AuthMethod.TOKEN)
-    bob = Principal("bob", AuthMethod.TOKEN)
+    alice = Principal("alice", frozenset(), AuthMethod.TOKEN)
+    bob = Principal("bob", frozenset(), AuthMethod.TOKEN)
     with principal_scope(alice):
         with principal_scope(bob):
             assert current_principal() is bob
@@ -50,30 +51,47 @@ def test_principal_reset_even_when_block_raises() -> None:
 
 def test_principal_does_not_leak_between_concurrent_requests() -> None:
     async def request(user: str) -> str:
-        with principal_scope(Principal(user, AuthMethod.TOKEN)):
+        with principal_scope(Principal(user, frozenset(), AuthMethod.TOKEN)):
             await asyncio.sleep(0)
             return current_principal().user_id
 
     async def run() -> list[str]:
         return list(await asyncio.gather(request("u1"), request("u2")))
 
+    async def anonymous() -> str:
+        await asyncio.sleep(0)
+        try:
+            current_principal()
+        except UnauthenticatedError:
+            return "anonymous"
+        return "leaked"
+
+    async def mixed() -> list[str]:
+        return list(await asyncio.gather(request("u1"), anonymous()))
+
     assert asyncio.run(run()) == ["u1", "u2"]
+    assert asyncio.run(mixed()) == ["u1", "anonymous"]
     with pytest.raises(UnauthenticatedError):
         current_principal()
 
 
 def test_unsafe_user_id_rejected() -> None:
     with pytest.raises(ValidationFailedError):
-        Principal("../etc", AuthMethod.TOKEN)
+        Principal("../etc", frozenset(), AuthMethod.TOKEN)
 
 
 def test_scopes_are_immutable_and_checked() -> None:
-    principal = Principal("alice", AuthMethod.TOKEN, {"goals:read"})  # type: ignore[arg-type]
+    principal = Principal("alice", frozenset({"goals:read"}), AuthMethod.TOKEN)
     assert isinstance(principal.scopes, frozenset)
     assert principal.has_scope("goals:read")
     principal.require_scope("goals:read")
     with pytest.raises(ForbiddenError):
         principal.require_scope("goals:write")
+
+
+def test_string_scopes_rejected() -> None:
+    with pytest.raises(ValidationFailedError):
+        Principal("alice", "goals:read", AuthMethod.TOKEN)  # type: ignore[arg-type]
 
 
 def test_local_principal_defaults() -> None:
@@ -98,4 +116,4 @@ def test_no_service_or_tool_accepts_a_user_id() -> None:
         assert "user_id" not in inspect.signature(member).parameters, name
     tools = asyncio.run(build_server().list_tools())
     for tool in tools:
-        assert "user_id" not in tool.inputSchema.get("properties", {}), tool.name
+        assert "user_id" not in json.dumps(tool.inputSchema), tool.name
