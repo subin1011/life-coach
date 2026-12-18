@@ -67,7 +67,10 @@ class IssueCode(str, Enum):
 
 @dataclass(frozen=True)
 class Issue:
-    """One problem in a formatted goal: a stable code, an RFC 6901 pointer and a message."""
+    """One problem in a formatted goal.
+
+    ``code`` and ``pointer`` (RFC 6901) are the stable contract; ``message`` is for humans.
+    """
 
     code: IssueCode
     pointer: str
@@ -78,7 +81,7 @@ class Issue:
         return {"code": self.code.value, "pointer": self.pointer, "message": self.message}
 
 
-_DATE_SHAPE = re.compile(r"\d{4}-\d{2}-\d{2}")
+_DATE_SHAPE = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}")
 _REQUIRED_TEXT = {
     "id": IssueCode.MISSING_ID,
     "domain": IssueCode.MISSING_DOMAIN,
@@ -218,12 +221,19 @@ def _provenance_issues(raw: Mapping[str, Any]) -> list[Issue]:
     return issues
 
 
+def _zulu(value: Any) -> Any:
+    """Rewrite a trailing ``Z`` as ``+00:00`` (``fromisoformat`` only accepts it on 3.11+)."""
+    if isinstance(value, str) and value.endswith("Z"):
+        return value[:-1] + "+00:00"
+    return value
+
+
 def _timestamp_issues(raw: Mapping[str, Any]) -> list[Issue]:
     value = raw.get("updated_at")
     if value is None:
         return []
     try:
-        parsed = datetime.fromisoformat(value)
+        parsed = datetime.fromisoformat(_zulu(value))
     except (TypeError, ValueError):
         parsed = None
     if parsed is None or parsed.tzinfo is None:

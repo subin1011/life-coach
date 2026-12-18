@@ -23,7 +23,8 @@ from lifecoach.models import (
 
 GOAL_SCHEMA_FILE = "goal.v1.json"
 GOAL_SCHEMA_ID = "urn:lifecoach:schema:goal:v1"
-DATE_PATTERN = r"^\d{4}-\d{2}-\d{2}$"
+DATE_PATTERN = r"^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+TEXT_PATTERN = r"\S"  # at least one non-whitespace character
 
 # Contract fields that are not (yet) stored on the Goal dataclass.
 CONTRACT_ONLY_FIELDS = ("milestones", "review_cadence")
@@ -36,7 +37,7 @@ def _enum_values(kind: type[Enum]) -> list[str]:
 
 
 def _text() -> dict[str, Any]:
-    return {"type": "string", "minLength": 1}
+    return {"type": "string", "minLength": 1, "pattern": TEXT_PATTERN}
 
 
 def _number() -> dict[str, Any]:
@@ -111,6 +112,11 @@ def goal_json_schema() -> dict[str, Any]:
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "$id": GOAL_SCHEMA_ID,
         "title": "Formatted goal",
+        "description": (
+            "Structural contract. validate_formatted_goal is a strict superset: it also rejects "
+            "impossible calendar dates, target equal to start, deadline not after start and "
+            "milestones outside the start..deadline window."
+        ),
         "type": "object",
         "properties": properties,
         "required": _required(fields),

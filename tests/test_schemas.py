@@ -7,6 +7,7 @@ import pytest
 from jsonschema import Draft202012Validator
 
 from lifecoach import schemas
+from lifecoach.frameworks import smart
 from lifecoach.frameworks.smart import Issue, IssueCode, validate_formatted_goal
 from lifecoach.models import Goal
 
@@ -220,3 +221,53 @@ def test_validator_does_not_mutate_input(payload):
     before = copy.deepcopy(payload)
     validate_formatted_goal(payload)
     assert payload == before
+
+
+def test_z_suffix_timestamp_is_accepted(payload):
+    payload["updated_at"] = "2026-01-02T03:04:05Z"
+    assert validate_formatted_goal(payload) == []
+
+
+def test_validator_tables_match_schema():
+    schema = schemas.goal_json_schema()
+    assert set(smart._GOAL_KEYS) == set(schema["properties"])
+    required = [*smart._REQUIRED_TEXT, *smart._REQUIRED_NUMBERS, *smart._REQUIRED_DATES]
+    assert sorted(required) == sorted(schema["required"])
+    for name, kind in smart._ENUM_FIELDS.items():
+        assert schema["properties"][name]["enum"] == [m.value for m in kind]
+
+
+STRUCTURAL_FAULTS = [
+    ("title", 5), ("start_value", "0"), ("target_value", True), ("status", "nope"),
+    ("review_cadence", "daily"), ("schema_version", 2), ("origin_id", ""),
+    ("milestones", {}), ("milestones", [{"on": "2026-02-01"}]),
+    ("milestones", [{"on": "2026-02-01", "value": 1, "x": 1}]), ("extra", 1),
+    ("title", "   "), ("start_date", "2026-1-1"),
+]  # fmt: skip
+
+
+@pytest.mark.parametrize(("field", "value"), STRUCTURAL_FAULTS)
+def test_schema_rejection_implies_validator_rejection(payload, field, value):
+    payload[field] = value
+    schema_rejects = bool(
+        list(Draft202012Validator(schemas.goal_json_schema()).iter_errors(payload))
+    )
+    assert schema_rejects
+    assert validate_formatted_goal(payload)
+
+
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [
+        ("deadline", "2026-02-30"),
+        ("target_value", 0),
+        ("deadline", "2026-01-01"),
+        ("milestones", [{"on": "2027-01-01", "value": 1}]),
+    ],
+)
+def test_validator_only_rejections_are_the_documented_semantic_rules(payload, field, value):
+    payload[field] = value
+    payload.setdefault("milestones", [])
+    errors = list(Draft202012Validator(schemas.goal_json_schema()).iter_errors(payload))
+    assert errors == []
+    assert validate_formatted_goal(payload)
