@@ -12,7 +12,7 @@ channel to the user, and a model that fills in blanks itself would invent values
 - The host model asks the user and sends answers back. Where the client supports MCP
   elicitation, the server may use it; otherwise the model relays the questions (D4).
 - Only user answers or values derived deterministically from them are accepted, each recorded
-  with provenance, and the number of question rounds is capped.
+  with provenance, and the number of question rounds is capped (the limit is set in T22/T24).
 
 ## Consequences
 - Behaviour is testable without a model and identical across hosts.

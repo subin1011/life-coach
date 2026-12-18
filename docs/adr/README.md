@@ -17,7 +17,7 @@ question is marked as blocking.
 
 | Id | Question | Default | Status | Blocks |
 | --- | --- | --- | --- | --- |
-| D1 | One server or several? | Two goal servers (remote cloud, local stdio) plus a formatter that ships with the local server; shared tool code via one `build_server` factory | Default chosen | none |
+| D1 | One server or several? | Two goal servers (remote cloud, local stdio) plus a formatter in the shared code, exposed by both servers; shared tool code via one `build_server` factory | Default chosen | none |
 | D2 | Is login required for local-only users? | Yes. The token never authorises uploading local goals | Default chosen | none |
 | D3 | How do users see local and cloud goals together? | The local server optionally calls the cloud API with the user's own token and merges the views. Fallback: the host model composes the two servers using skill instructions | **Assumption, awaiting product-owner confirmation** | T28 (do not start before it is confirmed) |
 | D4 | How does the formatter ask the user questions? | It returns deterministic gaps; the host model relays them, or MCP elicitation where the client supports it | Default chosen | none |

@@ -24,6 +24,7 @@ userdata/          ALL user data. git-ignored.
 
 ## Path to a product
 Decisions are recorded in [docs/adr](adr/README.md).
+
 1. Local CLI + JSON files (now).
 2. `PostgresRepository` against `db/schema.sql`, user_id from auth.
 3. API layer (e.g. FastAPI) over `CoachService`; web/mobile or installable app (TBD).
