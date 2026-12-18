@@ -45,6 +45,8 @@ class LocalOwner:
     user_id: str = LOCAL_USER_ID
 
 
+# Every factory must validate ``owner.user_id`` before using it in a path or query
+# (``JsonFileRepository`` does this for the local store).
 RepositoryFactory = Callable[[StoreOwner], Repository]
 
 

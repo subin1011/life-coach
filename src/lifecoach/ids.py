@@ -1,8 +1,8 @@
-"""Globally unique, time-sortable ids (ULID) so goals copied between stores cannot collide.
+"""Globally unique ULID ids, so goals copied between stores cannot collide.
 
-A ULID is 128 bits: a 48-bit millisecond timestamp followed by 80 random bits, written as 26
-Crockford base32 characters. Legacy 8-hex-character ids stay valid wherever they are stored;
-only newly created ids use this format.
+Ids sort by creation time to the millisecond. A ULID is 128 bits: a 48-bit millisecond
+timestamp followed by 80 random bits, written as 26 Crockford base32 characters. Legacy
+8-hex-character ids stay valid wherever they are stored; only newly created ids use this format.
 """
 
 from __future__ import annotations
@@ -15,7 +15,7 @@ _ALPHABET = "0123456789ABCDEFGHJKMNPQRSTVWXYZ"
 _LENGTH = 26
 _RANDOM_BYTES = 10
 _MAX_TIMESTAMP_MS = (1 << 48) - 1
-_ULID_PATTERN = re.compile(rf"^[0-7][{_ALPHABET[1:]}0]{{{_LENGTH - 1}}}$")
+_ULID_PATTERN = re.compile(rf"[0-7][{_ALPHABET}]{{{_LENGTH - 1}}}")
 
 
 def new_ulid(timestamp_ms: int | None = None, randomness: bytes | None = None) -> str:
@@ -36,4 +36,4 @@ def new_ulid(timestamp_ms: int | None = None, randomness: bytes | None = None) -
 
 def is_ulid(candidate: str) -> bool:
     """Whether ``candidate`` is a well-formed (uppercase) ULID."""
-    return _ULID_PATTERN.match(candidate) is not None
+    return _ULID_PATTERN.fullmatch(candidate) is not None

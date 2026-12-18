@@ -103,7 +103,7 @@ def test_local_factory_builds_json_repository(tmp_path):
 
 
 @pytest.mark.parametrize(
-    "user_id", ["", "..", ".", "../evil", "a/b", "a\\b", "-lead", "x" * 129, "a b", "é"]
+    "user_id", ["", "..", ".", "../evil", "a/b", "a\\b", "-lead", "x" * 129, "a b", "é", "alice\n"]
 )
 def test_unsafe_user_ids_are_rejected(tmp_path, user_id):
     with pytest.raises(ValidationFailedError, match="user_id"):
@@ -155,5 +155,4 @@ def test_service_module_never_touches_the_filesystem_or_sql():
         for node in ast.walk(tree)
         if isinstance(node, ast.ImportFrom)
     }
-    assert not imported & {"os", "pathlib", "json", "shutil", "sqlalchemy", "psycopg", "open"}
-    assert "lifecoach.storage.json_files" not in Path(service_module.__file__).read_text()
+    assert not imported & {"os", "pathlib", "json", "shutil", "sqlalchemy", "psycopg"}

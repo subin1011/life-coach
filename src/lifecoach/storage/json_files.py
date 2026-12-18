@@ -23,7 +23,7 @@ class JsonFileRepository(Repository):
 
         Raises :class:`ValidationFailedError` when ``user_id`` could escape its own folder.
         """
-        if not _SAFE_USER_ID.match(user_id):
+        if not _SAFE_USER_ID.fullmatch(user_id):
             raise ValidationFailedError(["user_id must be 1-128 letters, digits, '_' or '-'."])
         self._dir = root / "users" / user_id
 
