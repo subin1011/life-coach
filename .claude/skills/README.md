@@ -4,5 +4,5 @@ Each skill is a folder `<name>/SKILL.md` with `name` and `description` frontmatt
 copy an existing folder, edit the frontmatter and body, and add its task mapping to `AGENTS.md`.
 
 Current: python-principal-engineer, clean-code-solid-patterns, python-unit-testing,
-python-code-review, life-coach-domains, postgres-db-expert.
+python-code-review, life-coach-domains, postgres-db-expert, manifestation-mindset-coach.
 Planned: fitness-coach, finance-coach, relationships-coach, weekly-review-facilitator.

@@ -37,6 +37,7 @@ entry point.
 | Task | Canonical skill |
 | --- | --- |
 | Life coaching domain guidance, or adding/customizing a life domain | `.claude/skills/life-coach-domains/SKILL.md` |
+| Mindset, manifestation, visualization, limiting beliefs, affirmations | `.claude/skills/manifestation-mindset-coach/SKILL.md` |
 | Python implementation or refactoring | `.claude/skills/python-principal-engineer/SKILL.md` |
 | Python design, architecture, or design review | `.claude/skills/clean-code-solid-patterns/SKILL.md` |
 | Writing tests, or any Python change that needs tests | `.claude/skills/python-unit-testing/SKILL.md` |
