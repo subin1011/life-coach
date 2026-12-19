@@ -124,6 +124,8 @@ EXPECTED_UNTRUSTED = {
     "GoalOut": {"title", "unit", "why"},
     "CheckInOut": {"note"},
     "ReviewOut": {"prompts"},
+    "AnswerOut": {"value"},
+    "DraftOut": {"notes"},
     "DomainOut": {"name", "description", "metrics", "review_prompts"},
     "DataExportOut": {"drafts"},
     "ReminderItemOut": {"message"},

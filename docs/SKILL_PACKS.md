@@ -77,3 +77,8 @@ same category already applies.
 - `fitness` (T39): habit coaching for the `fitness` and `health` domains. Sections: intro, goals,
   habits, tracking, setbacks, and boundaries. It gives no medical, diet or dosing advice and points
   to the safety check and to professionals.
+- `relationships` (T41): everyday relationships and wellbeing (connection habits, preparing a hard
+  conversation, stress and rest, weekly review). Domains `relationships` and `wellbeing`. It states
+  it is not therapy, tells the host model to call `safety_check` and follow it, and gives no medical,
+  legal or treatment advice. Tests check it loads cleanly, carries those boundaries, and contains no
+  obvious links, email addresses or long numbers.

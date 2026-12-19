@@ -1,0 +1,166 @@
+{
+  "$defs": {
+    "AnswerOut": {
+      "additionalProperties": false,
+      "description": "One answered draft field, with its value written as text (numbers and dates too).",
+      "properties": {
+        "field": {
+          "title": "Field",
+          "type": "string"
+        },
+        "value": {
+          "title": "Value",
+          "type": "string",
+          "x-untrusted-text": true
+        }
+      },
+      "required": [
+        "field",
+        "value"
+      ],
+      "title": "AnswerOut",
+      "type": "object"
+    },
+    "DraftOut": {
+      "additionalProperties": false,
+      "description": "A draft goal being formatted: what is answered, what is still asked, the round budget.",
+      "properties": {
+        "goal_id": {
+          "title": "Goal Id",
+          "type": "string"
+        },
+        "answers": {
+          "items": {
+            "$ref": "#/$defs/AnswerOut"
+          },
+          "title": "Answers",
+          "type": "array"
+        },
+        "notes": {
+          "title": "Notes",
+          "type": "string",
+          "x-untrusted-text": true
+        },
+        "ready": {
+          "title": "Ready",
+          "type": "boolean"
+        },
+        "gaps": {
+          "items": {
+            "$ref": "#/$defs/GapOut"
+          },
+          "title": "Gaps",
+          "type": "array"
+        },
+        "rounds_used": {
+          "title": "Rounds Used",
+          "type": "integer"
+        },
+        "rounds_left": {
+          "title": "Rounds Left",
+          "type": "integer"
+        },
+        "exhausted": {
+          "title": "Exhausted",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "goal_id",
+        "answers",
+        "notes",
+        "ready",
+        "gaps",
+        "rounds_used",
+        "rounds_left",
+        "exhausted"
+      ],
+      "title": "DraftOut",
+      "type": "object"
+    },
+    "GapOut": {
+      "additionalProperties": false,
+      "description": "One thing a draft still needs: a stable code and the fixed question to ask the user.",
+      "properties": {
+        "code": {
+          "title": "Code",
+          "type": "string"
+        },
+        "field": {
+          "title": "Field",
+          "type": "string"
+        },
+        "kind": {
+          "title": "Kind",
+          "type": "string"
+        },
+        "question": {
+          "title": "Question",
+          "type": "string"
+        }
+      },
+      "required": [
+        "code",
+        "field",
+        "kind",
+        "question"
+      ],
+      "title": "GapOut",
+      "type": "object"
+    },
+    "RejectionOut": {
+      "additionalProperties": false,
+      "description": "An answer that was not applied: its field, a stable code and a fixed message.",
+      "properties": {
+        "field": {
+          "title": "Field",
+          "type": "string"
+        },
+        "code": {
+          "title": "Code",
+          "type": "string"
+        },
+        "message": {
+          "title": "Message",
+          "type": "string"
+        }
+      },
+      "required": [
+        "field",
+        "code",
+        "message"
+      ],
+      "title": "RejectionOut",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "description": "Result of one round of answers: what was applied or rejected and the draft afterwards.",
+  "properties": {
+    "applied": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Applied",
+      "type": "array"
+    },
+    "rejected": {
+      "items": {
+        "$ref": "#/$defs/RejectionOut"
+      },
+      "title": "Rejected",
+      "type": "array"
+    },
+    "draft": {
+      "$ref": "#/$defs/DraftOut"
+    }
+  },
+  "required": [
+    "applied",
+    "rejected",
+    "draft"
+  ],
+  "title": "FormatOut",
+  "type": "object",
+  "$id": "urn:lifecoach:schema:dto:FormatOut:v1"
+}

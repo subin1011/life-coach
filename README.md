@@ -48,4 +48,5 @@ as they are; `PostgresRepository` plugs in behind the same port (`StoreKind.CLOU
   startup, so set an absolute path in your MCP host config), logs to stderr only, and exits with
   code 2 and a one-line message if the folder is unusable. Example host config:
   `{"mcpServers": {"lifecoach": {"command": "lifecoach-mcp-local", "env": {"LIFECOACH_DATA_DIR": "/home/you/lifecoach-data"}}}}`.
+  `lifecoach-mcp-formatter` is a separate stdio server that turns rough goals into formatted ones (drafts, questions, answers; see `docs/LOCAL_GOAL_FILE.md`).
   The API mounts streamable HTTP at `/mcp`; `/mcp` is an OAuth 2.1 resource server: configure `LIFECOACH_OAUTH_*` (see `.env.example`) so it validates bearer JWTs from your identity provider; without that the app refuses to start unless you set the local-only `LIFECOACH_MCP_AUTH_DISABLED=true`. Set `LIFECOACH_MCP_ALLOWED_HOSTS` when serving under a non-loopback hostname.
