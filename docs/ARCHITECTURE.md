@@ -33,7 +33,9 @@ Decisions are recorded in [docs/adr](adr/README.md).
 2. `PostgresRepository` (done, T08) against `db/schema.sql`; user_id comes from the request `Principal` (T09, `lifecoach.auth`).
 3. API layer (e.g. FastAPI) over `CoachService`; web/mobile or installable app (TBD).
 4. MCP: a remote cloud coach (OAuth, Postgres) and a local stdio server (file store plus
-   formatter), sharing one server factory. See [ADR-0001](adr/0001-two-mcp-servers.md),
+   formatter), sharing one server factory. The remote `/mcp` endpoint validates bearer JWTs from an
+   external IdP (`auth/oauth.py`, keys via `auth/jwks.py`); the verified subject maps to a `users` row
+   (`PostgresUserDirectory`) and a `Principal`. Fails closed without OAuth settings. See [ADR-0001](adr/0001-two-mcp-servers.md),
    [ADR-0002](adr/0002-login-required-local-data.md),
    [ADR-0003](adr/0003-formatter-never-calls-an-llm.md) and
    [ADR-0004](adr/0004-multi-store-model.md).

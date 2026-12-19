@@ -101,7 +101,9 @@ def test_local_module_answers_initialize_and_tools_list_over_stdio() -> None:
 
 
 def _settings(**overrides: Any) -> Settings:
-    return Settings(_env_file=None, mcp_allowed_hosts=["testserver"], **overrides)  # type: ignore[call-arg]
+    return Settings(
+        _env_file=None, mcp_allowed_hosts=["testserver"], mcp_auth_disabled=True, **overrides
+    )  # type: ignore[call-arg]
 
 
 def test_http_mcp_answers_initialize_without_redirect() -> None:

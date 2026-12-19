@@ -2,6 +2,10 @@
 
 from __future__ import annotations
 
+from dataclasses import dataclass
+
+from mcp.server.auth.provider import TokenVerifier
+from mcp.server.auth.settings import AuthSettings
 from mcp.server.fastmcp import FastMCP
 from mcp.server.transport_security import TransportSecuritySettings
 from mcp.types import ToolAnnotations
@@ -9,6 +13,14 @@ from mcp.types import ToolAnnotations
 DEFAULT_NAME = "lifecoach"
 DEFAULT_INSTRUCTIONS = "Life Coach: SMART goals, milestones, and accountability."
 MCP_PATH = "/mcp"
+
+
+@dataclass(frozen=True)
+class HttpAuth:
+    """OAuth resource-server protection of the HTTP endpoint."""
+
+    settings: AuthSettings
+    verifier: TokenVerifier
 
 
 def ping() -> str:
@@ -22,6 +34,7 @@ def build_server(
     *,
     allowed_hosts: list[str] | None = None,
     allowed_origins: list[str] | None = None,
+    auth: HttpAuth | None = None,
 ) -> FastMCP:
     """Build a FastMCP server with the shared tool set.
 
@@ -32,6 +45,9 @@ def build_server(
             keeps the SDK default, which only trusts loopback hosts.
         allowed_origins: ``Origin`` headers accepted over HTTP (browser clients). Requests with
             an unlisted Origin are rejected; ``None`` or empty means no browser origin is allowed.
+        auth: OAuth resource-server protection: the HTTP endpoint then demands a valid bearer
+            token and publishes protected-resource metadata. ``None`` for the unauthenticated
+            local/stdio server.
 
     Returns:
         A server whose streamable-HTTP app answers at ``/mcp`` (see ``MCP_PATH``).
@@ -48,6 +64,8 @@ def build_server(
         instructions=instructions,
         streamable_http_path=MCP_PATH,
         transport_security=security,
+        auth=auth.settings if auth else None,
+        token_verifier=auth.verifier if auth else None,
     )
     server.add_tool(
         ping,

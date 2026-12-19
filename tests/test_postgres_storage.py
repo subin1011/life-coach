@@ -22,7 +22,7 @@ from lifecoach.storage import (
     StoreRegistry,
     postgres_factory,
 )
-from lifecoach.storage.postgres import CHECK_INS, GOALS
+from lifecoach.storage.postgres import CHECK_INS, GOALS, PostgresUserDirectory
 from pg_support import ROOT, alembic, database_url, throwaway_database
 from storage_contract import RepositoryContract, make_goal
 
@@ -179,3 +179,32 @@ def test_no_query_is_built_from_strings() -> None:
     for node in ast.walk(tree):
         if isinstance(node, ast.Call) and getattr(node.func, "attr", "") == "execute":
             assert not isinstance(node.args[0], ast.Constant | ast.JoinedStr | ast.BinOp)
+
+
+def test_first_login_creates_the_user_and_later_logins_reuse_it(
+    sessions: sessionmaker[Session],
+) -> None:
+    directory = PostgresUserDirectory(sessions)
+    first = directory.ensure_user("idp|alice")
+    assert directory.ensure_user("idp|alice") == first
+    assert directory.ensure_user("idp|bob") != first
+    uuid.UUID(first)
+    with sessions.begin() as session:
+        assert session.execute(text("SELECT count(*) FROM users")).scalar_one() == 2
+
+
+def test_concurrent_first_logins_agree_on_one_user(sessions: sessionmaker[Session]) -> None:
+    directory = PostgresUserDirectory(sessions)
+    with ThreadPoolExecutor(8) as pool:
+        ids = set(pool.map(directory.ensure_user, ["idp|carol"] * 16))
+    assert len(ids) == 1
+
+
+def test_the_directory_cannot_see_or_touch_other_users(sessions: sessionmaker[Session]) -> None:
+    other = provision_user(sessions, "someone-else")
+    directory = PostgresUserDirectory(sessions)
+    mine = directory.ensure_user("idp|dave")
+    assert mine != str(other)
+    with sessions.begin() as session:
+        session.execute(text("SET LOCAL ROLE lifecoach_app"))
+        assert session.execute(text("SELECT count(*) FROM users")).scalar_one() == 0

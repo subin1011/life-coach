@@ -6,20 +6,44 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
 from fastapi import Depends, FastAPI
+from mcp.server.auth.provider import TokenVerifier
+from mcp.server.auth.settings import AuthSettings
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from lifecoach import __version__
-from lifecoach.db import get_session
-from lifecoach.mcp.server import build_server
+from lifecoach.auth.oauth import verifier_from_settings
+from lifecoach.auth.users import UserDirectory
+from lifecoach.db import get_session, make_engine, make_session_factory
+from lifecoach.mcp.server import HttpAuth, build_server
 from lifecoach.settings import Settings, get_settings
+from lifecoach.storage.postgres import PostgresUserDirectory
+
+PROTECTED_RESOURCE_PATH = "/.well-known/oauth-protected-resource"
 
 
-def create_app(settings: Settings | None = None) -> FastAPI:
-    """Build the app. ``settings`` is injectable for tests."""
+class AuthNotConfiguredError(RuntimeError):
+    """The remote MCP endpoint would be served unauthenticated without an explicit opt-out."""
+
+
+def create_app(
+    settings: Settings | None = None,
+    *,
+    token_verifier: TokenVerifier | None = None,
+    users: UserDirectory | None = None,
+) -> FastAPI:
+    """Build the app. ``settings``, ``token_verifier`` and ``users`` are injectable for tests.
+
+    ``/mcp`` fails closed: it needs OAuth settings (see ``.env.example``) or the explicit,
+    local-only ``LIFECOACH_MCP_AUTH_DISABLED=true``; otherwise this raises
+    :class:`AuthNotConfiguredError` instead of starting an open endpoint.
+    """
     active = settings or get_settings()
+    auth = _auth_for(active, token_verifier, users)
     mcp_server = build_server(
-        allowed_hosts=active.mcp_allowed_hosts, allowed_origins=active.mcp_allowed_origins
+        allowed_hosts=active.mcp_allowed_hosts,
+        allowed_origins=active.mcp_allowed_origins,
+        auth=auth,
     )
 
     @asynccontextmanager
@@ -39,9 +63,45 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         session.execute(text("SELECT 1"))
         return {"status": "ok"}
 
-    # NOTE: /mcp is unauthenticated until T10 (OAuth); apply auth to /mcp only, not this catch-all.
+    if auth is not None:
+        _add_root_metadata_alias(app, auth.settings)
+
+    # Authentication is enforced by the MCP app itself, on /mcp only (see _auth_for).
     # Mount last, at the root: Starlette's Mount("/mcp") would 307-redirect "/mcp" to "/mcp/",
     # which POST clients may not follow. Trade-off: unknown paths 404 from the sub-app.
     # Routes registered above take precedence.
     app.mount("/", mcp_server.streamable_http_app())
     return app
+
+
+def _auth_for(
+    settings: Settings, token_verifier: TokenVerifier | None, users: UserDirectory | None
+) -> HttpAuth | None:
+    """The protection of ``/mcp``, or ``None`` when explicitly disabled for local development."""
+    if settings.mcp_auth_disabled:
+        return None
+    if not settings.oauth_configured:
+        raise AuthNotConfiguredError(
+            "Configure OAuth (LIFECOACH_OAUTH_*) or, for local development only, set "
+            "LIFECOACH_MCP_AUTH_DISABLED=true."
+        )
+    directory = users or PostgresUserDirectory(make_session_factory(make_engine(settings)))
+    verifier = token_verifier or verifier_from_settings(settings, directory)
+    metadata = AuthSettings(
+        issuer_url=settings.oauth_issuer,  # type: ignore[arg-type]
+        resource_server_url=settings.oauth_resource_url,  # type: ignore[arg-type]
+        validate_token_resource=False,  # the verifier checks the audience itself
+    )
+    return HttpAuth(metadata, verifier)
+
+
+def _add_root_metadata_alias(app: FastAPI, auth: AuthSettings) -> None:
+    """Also serve the metadata at ``/.well-known/oauth-protected-resource`` (RFC 9728 root)."""
+
+    @app.get(PROTECTED_RESOURCE_PATH, include_in_schema=False)
+    def protected_resource_metadata() -> dict[str, object]:
+        return {
+            "resource": str(auth.resource_server_url),
+            "authorization_servers": [str(auth.issuer_url)],
+            "bearer_methods_supported": ["header"],
+        }

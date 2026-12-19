@@ -12,7 +12,7 @@ from lifecoach.settings import Settings, get_settings
 
 
 def settings() -> Settings:
-    return Settings(_env_file=None, debug=True)  # type: ignore[call-arg]
+    return Settings(_env_file=None, debug=True, mcp_auth_disabled=True)  # type: ignore[call-arg]
 
 
 def test_health_reports_environment() -> None:
@@ -36,6 +36,7 @@ def test_health_db_uses_session_dependency() -> None:
 def test_default_settings_and_real_session_dependency(monkeypatch: pytest.MonkeyPatch) -> None:
     get_settings.cache_clear()
     monkeypatch.setenv("LIFECOACH_DATABASE_URL", "sqlite://")
+    monkeypatch.setenv("LIFECOACH_MCP_AUTH_DISABLED", "true")
     assert make_engine(get_settings()).dialect.name == "sqlite"
     assert TestClient(create_app()).get("/health/db").json() == {"status": "ok"}
     get_settings.cache_clear()

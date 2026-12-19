@@ -40,4 +40,4 @@ as they are; `PostgresRepository` plugs in behind the same port (`StoreKind.CLOU
 - Migration and `PostgresRepository` tests need a throwaway Postgres: set `LIFECOACH_TEST_DATABASE_URL` to a superuser URL (see `.env.example`); without it they skip and `make test` leaves `storage/postgres.py` out of the coverage gate (CI and `make check` with the variable set keep 100%).
 - MCP: requires Python 3.10+ (MCP SDK). `lifecoach-mcp-local` (or `python -m lifecoach.mcp.local`)
   serves a stdio MCP server; the API mounts streamable HTTP at `/mcp`. Only a `ping` tool exists
-  so far; `/mcp` is unauthenticated until the OAuth task lands, so do not expose it publicly. Set `LIFECOACH_MCP_ALLOWED_HOSTS` when serving under a non-loopback hostname.
+  so far; `/mcp` is an OAuth 2.1 resource server: configure `LIFECOACH_OAUTH_*` (see `.env.example`) so it validates bearer JWTs from your identity provider; without that the app refuses to start unless you set the local-only `LIFECOACH_MCP_AUTH_DISABLED=true`. Set `LIFECOACH_MCP_ALLOWED_HOSTS` when serving under a non-loopback hostname.
