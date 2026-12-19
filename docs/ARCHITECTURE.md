@@ -240,3 +240,7 @@ masks JWTs, bearer/basic credentials, URL passwords, e-mail addresses and the va
 keys (token, password, secret, note, content, title...) in the message, `%` arguments, tracebacks
 and stack text. Each tool call binds the same request id used by its audit event, so a log line can
 be joined to its audit row. Metrics and tracing are out of scope.
+
+## Source routing (T27)
+
+`routing.py` resolves the store per call: explicit source, saved default (`preferences.json` in the data dir), the only configured store, else `SOURCE_REQUIRED`. See ADR-0004.
