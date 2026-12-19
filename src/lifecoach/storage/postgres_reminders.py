@@ -43,6 +43,7 @@ REMINDERS = Table(
 )
 
 _MAX_LIMIT = 100
+_GOAL_FK = "reminders_goal_owner_fkey"
 
 
 def _parse_id(reminder_id: str) -> UUID:
@@ -74,8 +75,10 @@ class PostgresReminderRepository(ReminderRepository):
         try:
             with user_transaction(self._sessions, self._user_id, self._role) as session:
                 return self._save(session, reminder, reminder_id)
-        except IntegrityError:
+        except IntegrityError as error:
             # The goal vanished between the ownership check and the insert (the composite FK).
+            if reminder.goal_id is None or _GOAL_FK not in str(error.orig):
+                raise
             raise NotFoundError(f"No goal with id '{reminder.goal_id}'") from None
 
     def _save(self, session: Session, reminder: Reminder, reminder_id: UUID) -> Reminder:

@@ -13,6 +13,7 @@ from lifecoach.reminders.cadence import Cadence
 
 DEFAULT_MESSAGE = "Your check-in is due."
 MAX_MESSAGE_LENGTH = 280
+_FORBIDDEN = frozenset({"Cc", "Cs", "Co", "Cn", "Zl", "Zp"})  # Cf (joiners) stays allowed
 
 
 class ReminderChannel(str, Enum):
@@ -36,7 +37,7 @@ def validate_message(message: str) -> str:
         problems.append("message_template must not be empty.")
     if len(message) > MAX_MESSAGE_LENGTH:
         problems.append(f"message_template must be at most {MAX_MESSAGE_LENGTH} characters.")
-    if any(unicodedata.category(char).startswith("C") for char in message):
+    if any(unicodedata.category(char) in _FORBIDDEN for char in message):
         problems.append("message_template must not contain control characters.")
     if problems:
         raise ValidationFailedError(problems)

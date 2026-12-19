@@ -15,6 +15,7 @@ calendar months. A ``month_day`` beyond the month's length clamps to the last da
 from __future__ import annotations
 
 import calendar
+import re
 from collections.abc import Iterator, Mapping
 from dataclasses import dataclass
 from datetime import date, datetime, time, timedelta, timezone
@@ -28,7 +29,9 @@ DOCUMENT_VERSION = 1
 MAX_INTERVAL = 52
 LAST_WEEKDAY = 6
 MAX_MONTH_DAY = 31
-_HHMM_LENGTH = 5
+_HHMM = re.compile(r"(?:[01]\d|2[0-3]):[0-5]\d", re.ASCII)
+# Files in the tz database that are not places (host-dependent or placeholders).
+_NOT_IANA = frozenset({"localtime", "Factory", "posixrules", "posix", "right"})
 _KEYS = frozenset(
     {"v", "frequency", "interval", "at", "timezone", "weekdays", "month_day", "starts_on"}
 )
@@ -45,6 +48,8 @@ class Frequency(str, Enum):
 def load_timezone(name: str) -> ZoneInfo:
     """The IANA zone called ``name``, or :class:`ValidationFailedError` if it is unknown."""
     try:
+        if name in _NOT_IANA:
+            raise ValueError(name)
         return ZoneInfo(name)
     except (ZoneInfoNotFoundError, ValueError, OSError):
         raise ValidationFailedError([f"Unknown timezone '{name[:64]}'."]) from None
@@ -93,7 +98,7 @@ class Cadence:
         """Parse a stored document strictly: unknown keys, wrong types or versions are rejected."""
         if not isinstance(document, Mapping) or set(document) != _KEYS:
             raise ValidationFailedError(["Cadence document has missing or unknown keys."])
-        if document["v"] != DOCUMENT_VERSION or isinstance(document["v"], bool):
+        if type(document["v"]) is not int or document["v"] != DOCUMENT_VERSION:
             raise ValidationFailedError(["Unsupported cadence document version."])
         weekdays = document["weekdays"]
         if not isinstance(weekdays, list):
@@ -113,6 +118,15 @@ class Cadence:
 
 def _problems(cadence: Cadence) -> list[str]:  # noqa: C901
     problems: list[str] = []
+    if not isinstance(cadence.frequency, Frequency):
+        return ["frequency must be a Frequency."]
+    ints = (
+        cadence.interval,
+        *cadence.weekdays,
+        *([cadence.month_day] * (cadence.month_day is not None)),
+    )
+    if any(type(number) is not int for number in ints):
+        return ["interval, weekdays and month_day must be integers."]
     if not 1 <= cadence.interval <= MAX_INTERVAL:
         problems.append(f"interval must be 1..{MAX_INTERVAL}.")
     if cadence.at.second or cadence.at.microsecond or cadence.at.tzinfo is not None:
@@ -163,14 +177,18 @@ def _parse_time(value: Any) -> time:
 
 def _hhmm(value: Any) -> time:
     text = _text(value, "at")
-    if len(text) != _HHMM_LENGTH or text[2] != ":":
+    if not _HHMM.fullmatch(text):
         raise ValueError(text)
     return time(int(text[:2]), int(text[3:]))
 
 
 def _parse_date(value: Any) -> date:
     try:
-        return date.fromisoformat(_text(value, "starts_on"))
+        text = _text(value, "starts_on")
+        parsed = date.fromisoformat(text)
+        if parsed.isoformat() != text:
+            raise ValueError(text)
+        return parsed
     except ValueError:
         raise ValidationFailedError(["starts_on must be an ISO date."]) from None
 
@@ -180,11 +198,14 @@ def next_occurrence(cadence: Cadence, after: datetime) -> datetime:
     if after.tzinfo is None or after.utcoffset() is None:
         raise ValidationFailedError(["after must include a timezone."])
     zone = load_timezone(cadence.timezone)
-    local_day = after.astimezone(zone).date() - timedelta(days=1)
-    for day in _matching_days(cadence, max(local_day, cadence.starts_on)):
-        instant = _instant(day, cadence.at, zone)
-        if instant > after:
-            return instant
+    try:
+        local_day = after.astimezone(zone).date() - timedelta(days=1)
+        for day in _matching_days(cadence, max(local_day, cadence.starts_on)):
+            instant = _instant(day, cadence.at, zone)
+            if instant > after:
+                return instant
+    except OverflowError:
+        raise ValidationFailedError(["No later occurrence can be represented."]) from None
     raise AssertionError("unreachable: _matching_days is infinite")  # pragma: no cover
 
 

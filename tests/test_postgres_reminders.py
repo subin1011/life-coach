@@ -11,6 +11,7 @@ from threading import Barrier
 
 import pytest
 from sqlalchemy import create_engine, text
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, sessionmaker
 
 from lifecoach.errors import ConflictError, NotFoundError, ValidationFailedError
@@ -251,3 +252,18 @@ def test_the_due_index_serves_the_due_query(sessions: sessionmaker[Session]) -> 
             ).scalars()
         )
     assert "reminders_due_idx" in plan
+
+
+def test_an_unrelated_integrity_error_is_not_reported_as_a_missing_goal(
+    sessions: sessionmaker[Session], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    reminders = repo(sessions)
+
+    def boom(*_args: object) -> Reminder:
+        raise IntegrityError("stmt", {}, Exception("some_other_constraint"))
+
+    monkeypatch.setattr(reminders, "_save", boom)
+    with pytest.raises(IntegrityError):
+        reminders.save_reminder(make())
+    with pytest.raises(IntegrityError):
+        reminders.save_reminder(make(goal_id="g"))

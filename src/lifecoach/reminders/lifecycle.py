@@ -55,6 +55,8 @@ def is_due(reminder: Reminder, now: datetime) -> bool:
 
 def mark_sent(reminder: Reminder, now: datetime) -> Reminder:
     """Record a send at ``now`` and jump to the next occurrence after ``now``."""
+    if not reminder.enabled:
+        raise ValidationFailedError(["A disabled reminder cannot be sent."])
     moment = _utc(now)
     return replace(
         reminder,

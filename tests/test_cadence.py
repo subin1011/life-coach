@@ -252,3 +252,58 @@ def test_validate_timezone() -> None:
     assert validate_timezone("Asia/Kolkata") == "Asia/Kolkata"
     with pytest.raises(ValidationFailedError, match="Unknown timezone"):
         validate_timezone("Nowhere/Land")
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"at": "+9:00"},
+        {"at": " 9:00"},
+        {"at": "٠٩:00"},
+        {"at": "09:60"},
+        {"starts_on": "20260105"},
+        {"v": 1.0},
+    ],
+)
+def test_lax_but_parseable_forms_are_rejected_so_documents_round_trip(
+    change: dict[str, Any],
+) -> None:
+    with pytest.raises(ValidationFailedError):
+        Cadence.from_document({**valid_document(), **change})
+
+
+@pytest.mark.parametrize(
+    "overrides",
+    [{"interval": True}, {"frequency": "weekly"}, {"interval": 1.0}],
+)
+def test_wrong_field_types_cannot_be_constructed(overrides: dict[str, Any]) -> None:
+    with pytest.raises(ValidationFailedError):
+        make(**overrides)
+
+
+def test_wrong_weekday_and_month_day_types_cannot_be_constructed() -> None:
+    with pytest.raises(ValidationFailedError):
+        make(Frequency.WEEKLY, weekdays=(True,))
+    with pytest.raises(ValidationFailedError):
+        make(Frequency.MONTHLY, month_day=True)
+
+
+@pytest.mark.parametrize("name", ["localtime", "Factory", "posixrules"])
+def test_host_dependent_timezone_names_are_rejected(name: str) -> None:
+    with pytest.raises(ValidationFailedError):
+        validate_timezone(name)
+
+
+@pytest.mark.parametrize("name", ["Pacific/Apia", "Africa/Casablanca", "Pacific/Kiritimati"])
+def test_unusual_zones_stay_strictly_increasing(name: str) -> None:
+    cadence = make(at=time(0, 30), timezone=name)
+    moment = utc(2011, 12, 20)
+    for _ in range(400):
+        following = next_occurrence(cadence, moment)
+        assert following > moment
+        moment = following
+
+
+def test_the_end_of_representable_time_is_a_validation_error() -> None:
+    with pytest.raises(ValidationFailedError, match="represented"):
+        next_occurrence(make(), datetime(9999, 12, 31, 23, 59, tzinfo=UTC))

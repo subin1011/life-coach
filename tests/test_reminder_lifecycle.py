@@ -62,6 +62,11 @@ def test_after_a_long_outage_mark_sent_yields_one_future_due_time() -> None:
     assert not is_due(sent, later)
 
 
+def test_a_disabled_reminder_cannot_be_marked_sent() -> None:
+    with pytest.raises(ValidationFailedError, match="disabled"):
+        mark_sent(disable(reminder()), NOW)
+
+
 def test_mark_sent_clears_a_snooze() -> None:
     sent = mark_sent(snooze(reminder(), NOW + timedelta(hours=2), NOW), NOW + timedelta(hours=2))
     assert sent.snooze_until is None
@@ -97,7 +102,9 @@ def test_changing_the_cadence_of_a_disabled_reminder_keeps_it_off() -> None:
     assert (moved.enabled, moved.next_due_at) == (False, None)
 
 
-@pytest.mark.parametrize("message", ["", "   ", "x" * (MAX_MESSAGE_LENGTH + 1), "a\nb", "a\x00b"])
+@pytest.mark.parametrize(
+    "message", ["", "   ", "x" * (MAX_MESSAGE_LENGTH + 1), "a\nb", "a\x00b", "a\u2028b"]
+)
 def test_bad_messages_are_rejected(message: str) -> None:
     with pytest.raises(ValidationFailedError):
         validate_message(message)
@@ -106,6 +113,7 @@ def test_bad_messages_are_rejected(message: str) -> None:
 def test_a_plain_unicode_message_is_accepted() -> None:
     assert validate_message("Café ☕ time") == "Café ☕ time"
     assert validate_message("x" * MAX_MESSAGE_LENGTH)
+    assert validate_message("👨\u200d👩\u200d👧 family")
 
 
 def test_an_enabled_reminder_without_a_due_time_cannot_exist() -> None:
