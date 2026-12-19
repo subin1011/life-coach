@@ -17,8 +17,9 @@ from mcp.client.stdio import stdio_client
 
 from lifecoach.localfile import DraftGoal
 from lifecoach.mcp import local
+from lifecoach.errors import StoreNotConfiguredError
 from lifecoach.storage import LocalGoalStore, StoreKind, StoreRegistry
-from lifecoach.storage.base import validate_user_id  # noqa: F401  (keeps import cycle order)
+from lifecoach.storage.registry import LocalOwner
 
 
 @asynccontextmanager
@@ -86,14 +87,8 @@ def test_goals_persist_across_restarts_and_drafts_are_gated(tmp_path: Path) -> N
 
 def test_local_registry_has_no_cloud_store(tmp_path: Path) -> None:
     registry = StoreRegistry.for_local(tmp_path)
-    with pytest.raises(Exception, match="cloud store is not configured"):
-        registry.get(StoreKind.CLOUD, local_owner())
-
-
-def local_owner() -> Any:
-    from lifecoach.storage.registry import LocalOwner  # noqa: PLC0415
-
-    return LocalOwner()
+    with pytest.raises(StoreNotConfiguredError, match="cloud store is not configured"):
+        registry.get(StoreKind.CLOUD, LocalOwner())
 
 
 def test_instructions_mention_drafts_and_local_data() -> None:
@@ -142,8 +137,11 @@ def test_main_reports_startup_failure_on_stderr(
 
 
 def test_logging_goes_to_stderr_without_duplicate_handlers(
-    capsys: pytest.CaptureFixture[str],
+    capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    root = logging.getLogger()
+    monkeypatch.setattr(root, "handlers", list(root.handlers))
+    monkeypatch.setattr(root, "level", root.level)
     local._log_to_stderr()  # noqa: SLF001
     local._log_to_stderr()  # noqa: SLF001
     handlers = [h for h in logging.getLogger().handlers if isinstance(h, logging.StreamHandler)]
