@@ -1,0 +1,11 @@
+{"schema_version": 1, "key": "fitness", "title": "Fitness and health habits", "version": "1.0.0",
+ "description": "Build steady exercise, sleep and everyday health habits with small, measurable steps.",
+ "domains": ["fitness", "health"],
+ "sections": [
+  {"id": "intro", "title": "How to coach fitness and health", "file": "intro.md"},
+  {"id": "goals", "title": "Turning a health wish into a goal", "file": "goals.md"},
+  {"id": "habits", "title": "Building habits that stick", "file": "habits.md"},
+  {"id": "tracking", "title": "What to track each week", "file": "tracking.md"},
+  {"id": "setbacks", "title": "Setbacks, rest and recovery", "file": "setbacks.md"},
+  {"id": "boundaries", "title": "Medical and safety limits", "file": "boundaries.md"}
+ ]}

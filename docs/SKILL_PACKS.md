@@ -67,3 +67,9 @@ The screen errs towards caution: it matches several spellings (accents, invisibl
 separators, digit look-alikes) and will sometimes over-trigger ("kill them with kindness",
 "my dad was diagnosed years ago"). A standing domain note is dropped when a stricter finding in the
 same category already applies.
+
+## Built-in packs
+
+- `fitness` (T39): habit coaching for the `fitness` and `health` domains. Sections: intro, goals,
+  habits, tracking, setbacks, and boundaries. It gives no medical, diet or dosing advice and points
+  to the safety check and to professionals.
