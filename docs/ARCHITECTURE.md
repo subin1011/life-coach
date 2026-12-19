@@ -213,11 +213,14 @@ ids, cadence, channel and the plain template, never goal text.
   paths; `get_reminder` raises. A corrupt file fails the call and is left untouched.
 - `LocalGoalStore.file_lock/read_file_rows/write_file_rows` only accept the allow-listed
   `reminders.json`, so they cannot rewrite `goals.json`.
+
 ### Reminder tools and pull nudges (T32)
 
 `reminder_service.py` (use-cases) and `mcp/reminder_tools.py` (tools, scope `reminders:manage`):
 `create_reminder`, `list_reminders`, `update_reminder`, `snooze_reminder`, `delete_reminder`,
-`due_reminders`. Cloud store only (local reminders are T34); the local stdio server omits them.
+`due_reminders`. Both servers offer them: the remote server uses the cloud store, the local stdio server the
+local `reminders.json` store (T34), whose timezone default is the machine's (`TZ`, then
+`/etc/localtime`, else UTC) and which only accepts `pull` reminders on formatted local goals.
 - Reminders made here use the `pull` channel; push channels need destinations (T33).
 - The cadence timezone defaults from `users.timezone` (UTC when missing or unknown). At most 25
   reminders per user (best effort under concurrent creates). A reminder whose stored cadence no

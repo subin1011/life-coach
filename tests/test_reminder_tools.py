@@ -16,6 +16,7 @@ from lifecoach.mcp.guidance import COACHING_FLOW
 from lifecoach.mcp.reminder_tools import reminder_service_factory_for
 from lifecoach.mcp.server import unprotected_surfaces, unprotected_tools
 from lifecoach.reminder_service import MAX_REMINDERS_PER_USER
+from lifecoach.storage import local_reminder_factory
 from lifecoach.storage.registry import StoreOwner
 from reminder_support import MemoryReminders
 
@@ -178,3 +179,14 @@ def test_the_factory_is_resolved_per_call_for_the_current_principal() -> None:
     with principal_scope(who("dave")):
         factory()
     assert seen == ["carol", "dave"]
+
+
+def test_the_tools_work_over_the_local_file_store(tmp_path: Any) -> None:
+    server = build_server(
+        reminder_service_factory=reminder_service_factory_for(local_reminder_factory(tmp_path))
+    )
+    me = who("local")
+    made = data(call(server, me, "create_reminder", {"frequency": "daily", "at": "09:00"}))
+    assert [i["id"] for i in data(call(server, me, "list_reminders"))["items"]] == [made["id"]]
+    other = who("someone-else")
+    assert data(call(server, other, "list_reminders"))["items"] == []
