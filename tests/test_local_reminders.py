@@ -27,6 +27,7 @@ from lifecoach.reminders import (
     new_reminder,
 )
 from lifecoach.storage import LocalGoalStore, LocalReminderStore, local_reminder_factory
+from lifecoach.storage.local_reminders import system_timezone
 from storage_contract import make_goal
 
 NOW = datetime(2026, 3, 1, 8, 0, tzinfo=timezone.utc)
@@ -253,3 +254,20 @@ def test_hand_edited_rows_with_bad_values_are_skipped(store, tmp_path, damage):
     path(tmp_path).write_text(json.dumps([*rows, bad]), encoding="utf-8")
     assert store.list_reminders() == [good]
     assert store.list_due(NOW + timedelta(days=30)) == [good]
+
+
+def test_the_local_timezone_comes_from_tz_then_the_localtime_link_then_utc(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    link = tmp_path / "localtime"
+    link.symlink_to(tmp_path / "usr" / "share" / "zoneinfo" / "Asia" / "Kolkata")
+    assert system_timezone("Europe/Paris", link) == "Europe/Paris"
+    assert system_timezone("not/a-zone", link) == "Asia/Kolkata"
+    assert system_timezone("", tmp_path / "missing") == "UTC"
+    monkeypatch.setenv("TZ", "America/New_York")
+    assert system_timezone(None, link) == "America/New_York"
+    monkeypatch.delenv("TZ")
+    assert LocalReminderStore(LocalGoalStore(tmp_path, "me")).user_timezone() in {
+        system_timezone(),
+        "UTC",
+    }

@@ -1,0 +1,14 @@
+{"schema_version": 1, "key": "career", "title": "Career coaching", "version": "1.0.0",
+ "description": "Plain-language guidance for career goals: skills, job search, interviews, pay talks, networking and weekly reviews.",
+ "domains": ["career"],
+ "sections": [
+  {"id": "intro", "title": "How to coach career goals", "file": "intro.md"},
+  {"id": "goals", "title": "Turning a career wish into a goal", "file": "goals.md"},
+  {"id": "obstacles", "title": "Planning for obstacles", "file": "obstacles.md"},
+  {"id": "skills", "title": "Building skills", "file": "skills.md"},
+  {"id": "job-search", "title": "Job search and applications", "file": "job-search.md"},
+  {"id": "interviews", "title": "Interview preparation", "file": "interviews.md"},
+  {"id": "pay-and-offers", "title": "Pay and offers", "file": "pay-and-offers.md"},
+  {"id": "network", "title": "Networking and visibility", "file": "network.md"},
+  {"id": "weekly-review", "title": "Weekly career review", "file": "weekly-review.md"}
+ ]}

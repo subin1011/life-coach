@@ -11,11 +11,15 @@ The catalog queries are fixed strings with bound parameters; they read no user d
 
 from __future__ import annotations
 
+from collections.abc import Callable
+
 from sqlalchemy import Row, func, select, text
 from sqlalchemy.orm import Session, sessionmaker
 
 from lifecoach.storage.postgres import APP_ROLE, postgres_factory
-from lifecoach.storage.registry import RepositoryFactory, verified_once
+from lifecoach.storage.postgres_reminders import reminder_factory
+from lifecoach.storage.registry import RepositoryFactory, StoreOwner, verified_once
+from lifecoach.storage.reminders import ReminderRepository
 
 
 class RlsNotEnforcedError(RuntimeError):
@@ -119,3 +123,10 @@ def cloud_factory(sessions: sessionmaker[Session]) -> RepositoryFactory:
     database isolates users, and refuses to serve anyone until it does.
     """
     return verified_once(postgres_factory(sessions), lambda: verify_rls_enforced(sessions))
+
+
+def cloud_reminder_factory(
+    sessions: sessionmaker[Session],
+) -> Callable[[StoreOwner], ReminderRepository]:
+    """The cloud reminder store, behind the same once-per-process isolation proof as goals."""
+    return verified_once(reminder_factory(sessions), lambda: verify_rls_enforced(sessions))

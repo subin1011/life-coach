@@ -70,6 +70,10 @@ same category already applies.
 
 ## Built-in packs
 
+- `career` (T38): career goals, with SMART and OKR for goals, WOOP for obstacles, STAR for
+  interviews, plus skills, job search, pay and offers, networking and a weekly review. It points
+  to the `check_smart` and `safety_check` tools and says pay and legal topics need a qualified
+  professional.
 - `fitness` (T39): habit coaching for the `fitness` and `health` domains. Sections: intro, goals,
   habits, tracking, setbacks, and boundaries. It gives no medical, diet or dosing advice and points
   to the safety check and to professionals.

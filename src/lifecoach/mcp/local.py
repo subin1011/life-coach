@@ -21,11 +21,12 @@ from lifecoach.domains import DomainRegistry
 from lifecoach.errors import CoachError
 from lifecoach.mcp.goal_tools import service_factory_for
 from lifecoach.mcp.guidance import COACHING_FLOW
+from lifecoach.mcp.reminder_tools import reminder_service_factory_for
 from lifecoach.mcp.server import build_server
 from lifecoach.observability import configure_logging
 from lifecoach.settings import get_settings
 from lifecoach.skillpacks import PackRegistry
-from lifecoach.storage import StoreKind, StoreRegistry
+from lifecoach.storage import StoreKind, StoreRegistry, local_reminder_factory
 
 LOCAL_NAME = "lifecoach-local"
 LOCAL_INSTRUCTIONS = (
@@ -77,6 +78,7 @@ def main() -> int:
             LOCAL_NAME,
             LOCAL_INSTRUCTIONS,
             service_factory=factory,
+            reminder_service_factory=reminder_service_factory_for(local_reminder_factory(root)),
             packs=PackRegistry(root / "packs"),
         )
     except (LocalServerError, ValidationError, CoachError) as error:

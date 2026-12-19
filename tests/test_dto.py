@@ -125,6 +125,8 @@ EXPECTED_UNTRUSTED = {
     "ReviewOut": {"prompts"},
     "DomainOut": {"name", "description", "metrics", "review_prompts"},
     "DataExportOut": {"drafts"},
+    "ReminderItemOut": {"message"},
+    "NudgeOut": {"message"},
 }
 
 
