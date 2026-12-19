@@ -35,3 +35,7 @@ class ReminderRepository(ABC):
     @abstractmethod
     def list_due(self, now: datetime, limit: int = 50) -> list[Reminder]:
         """The caller's enabled reminders due at ``now``, earliest first (at most ``limit``)."""
+
+    @abstractmethod
+    def user_timezone(self) -> str:
+        """The caller's configured IANA timezone (``users.timezone``), or ``UTC`` if unknown."""

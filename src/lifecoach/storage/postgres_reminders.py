@@ -17,9 +17,9 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, sessionmaker
 
 from lifecoach.errors import ConflictError, NotFoundError, ValidationFailedError
-from lifecoach.reminders import Cadence, Reminder, ReminderChannel
+from lifecoach.reminders import Cadence, Reminder, ReminderChannel, validate_timezone
 from lifecoach.storage.base import next_version, utc_now
-from lifecoach.storage.postgres import APP_ROLE, GOALS, user_transaction
+from lifecoach.storage.postgres import APP_ROLE, GOALS, USERS, user_transaction
 from lifecoach.storage.registry import StoreOwner
 from lifecoach.storage.reminders import ReminderRepository
 
@@ -46,6 +46,9 @@ REMINDERS = Table(
 _LOG = logging.getLogger(__name__)
 _MAX_LIMIT = 100
 _GOAL_FK = "reminders_goal_owner_fkey"
+
+
+DEFAULT_TIMEZONE = "UTC"
 
 
 def _parse_id(reminder_id: str) -> UUID:
@@ -150,6 +153,17 @@ class PostgresReminderRepository(ReminderRepository):
             ).first()
         if deleted is None:
             raise NotFoundError(f"No reminder with id '{reminder_id}'")
+
+    def user_timezone(self) -> str:
+        """The user's ``users.timezone``; ``UTC`` when the row is hidden or the zone is unknown."""
+        with user_transaction(self._sessions, self._user_id, self._role) as session:
+            stored = session.execute(
+                select(USERS.c.timezone).where(USERS.c.id == self._user_id)
+            ).scalar_one_or_none()
+        try:
+            return validate_timezone(stored or "")
+        except ValidationFailedError:
+            return DEFAULT_TIMEZONE
 
     def list_due(self, now: datetime, limit: int = 50) -> list[Reminder]:
         """Enabled reminders with ``next_due_at <= now``, earliest first (uses the due index)."""

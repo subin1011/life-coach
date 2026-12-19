@@ -443,9 +443,16 @@ def test_the_guard_passes_on_a_migrated_database(sessions: sessionmaker[Session]
             "SUPERUSER or BYPASSRLS",
         ),
         (
-            "DROP POLICY reminders_owner ON reminders",
+            "DROP POLICY reminders_owner ON reminders; "
+            "DROP POLICY reminders_dispatch_select ON reminders; "
+            "DROP POLICY reminders_dispatch_update ON reminders",
             "CREATE POLICY reminders_owner ON reminders USING (user_id = app_user_id()) "
-            "WITH CHECK (user_id = app_user_id())",
+            "WITH CHECK (user_id = app_user_id()); "
+            "CREATE POLICY reminders_dispatch_select ON reminders FOR SELECT "
+            "TO lifecoach_dispatcher USING (channel IN ('email', 'webhook')); "
+            "CREATE POLICY reminders_dispatch_update ON reminders FOR UPDATE "
+            "TO lifecoach_dispatcher USING (enabled AND next_due_at IS NOT NULL "
+            "AND channel IN ('email', 'webhook')) WITH CHECK (channel IN ('email', 'webhook'))",
             "table reminders has no RLS policy",
         ),
         (

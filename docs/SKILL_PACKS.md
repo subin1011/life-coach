@@ -67,3 +67,18 @@ The screen errs towards caution: it matches several spellings (accents, invisibl
 separators, digit look-alikes) and will sometimes over-trigger ("kill them with kindness",
 "my dad was diagnosed years ago"). A standing domain note is dropped when a stricter finding in the
 same category already applies.
+
+## Built-in packs
+
+- `career` (T38): career goals, with SMART and OKR for goals, WOOP for obstacles, STAR for
+  interviews, plus skills, job search, pay and offers, networking and a weekly review. It points
+  to the `check_smart` and `safety_check` tools and says pay and legal topics need a qualified
+  professional.
+- `fitness` (T39): habit coaching for the `fitness` and `health` domains. Sections: intro, goals,
+  habits, tracking, setbacks, and boundaries. It gives no medical, diet or dosing advice and points
+  to the safety check and to professionals.
+- `relationships` (T41): everyday relationships and wellbeing (connection habits, preparing a hard
+  conversation, stress and rest, weekly review). Domains `relationships` and `wellbeing`. It states
+  it is not therapy, tells the host model to call `safety_check` and follow it, and gives no medical,
+  legal or treatment advice. Tests check it loads cleanly, carries those boundaries, and contains no
+  obvious links, email addresses or long numbers.

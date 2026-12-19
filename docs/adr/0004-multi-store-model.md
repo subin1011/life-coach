@@ -1,6 +1,6 @@
 # ADR-0004: A goal belongs to exactly one store; copies carry provenance
 
-Status: Accepted, except the combined view, which is pending D3
+Status: Accepted (the combined view was confirmed under D3 on 2026-12-19 and is built in T28)
 
 ## Context
 With a cloud store and a local store, the same goal could exist twice, drift apart or be moved
@@ -13,10 +13,28 @@ without the user noticing.
   original; copying is idempotent on `origin_id`.
 - Moving a goal needs explicit confirmation and removes it from the source store.
 - A combined view is a read-only merge by the local server using the user's own token (D3,
-  assumption awaiting product-owner confirmation; T28 must not start until D3 is confirmed).
+  confirmed by the product owner; see "Combined view (T28)" below).
 
 ## Consequences
 - No silent sync or conflict resolution; divergence after a copy is expected and visible.
 - The goal model (T03) gains `source`, `state`, `schema_version` and `origin_id`, while old files load
   with defaults (`source=local`, `state=formatted`).
 - Export and delete must cover both stores.
+
+## Source routing (T27)
+`lifecoach.routing.resolve_source` picks the store: explicit source, else the saved default
+(`preferences.json` in the data directory, per machine, read on every call), else the only
+configured store, else `SOURCE_REQUIRED`. A named or preferred store that is not configured fails
+with `STORE_NOT_CONFIGURED`; there is no fallback. Export and delete (T29) must include the file.
+
+## Combined view (T28)
+`lifecoach.combined.combined_view` lists every active, formatted goal from both stores, once each.
+A copy (its `origin_id` names a goal in the other store) is dropped, and the original lists the
+copy's store in `also_in`. Each store reports `ok`, `not_configured`, or `unavailable`; a cloud
+failure shows local goals and a generic message, never the error text.
+
+What leaves the machine: only when `LIFECOACH_CLOUD_URL` and `LIFECOACH_CLOUD_TOKEN` are both set,
+the local server connects to the cloud `/mcp` endpoint with the user's own token and calls
+`list_goals` (active only) and `get_progress` per goal. No local goal text is sent. Copy and move
+(T29) are the only way goal text moves between stores.
+

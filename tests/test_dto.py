@@ -66,13 +66,14 @@ ALL_ERRORS = [
     errors.ConflictError,
     errors.UnauthenticatedError,
     errors.StoreNotConfiguredError,
+    errors.SourceRequiredError,
 ]
 
 
 def test_every_error_code_has_exactly_one_exception():
     classes = [*ALL_ERRORS, errors.ValidationFailedError]
     assert sorted(c.code for c in classes) == sorted(ErrorCode)
-    assert len(ErrorCode) == 8
+    assert len(ErrorCode) == 9
 
 
 @pytest.mark.parametrize("cls", ALL_ERRORS)
@@ -123,8 +124,12 @@ EXPECTED_UNTRUSTED = {
     "GoalOut": {"title", "unit", "why"},
     "CheckInOut": {"note"},
     "ReviewOut": {"prompts"},
+    "AnswerOut": {"value"},
+    "DraftOut": {"notes"},
     "DomainOut": {"name", "description", "metrics", "review_prompts"},
     "DataExportOut": {"drafts"},
+    "ReminderItemOut": {"message"},
+    "NudgeOut": {"message"},
 }
 
 

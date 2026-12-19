@@ -1,0 +1,31 @@
+{
+  "additionalProperties": false,
+  "description": "One thing a draft still needs: a stable code and the fixed question to ask the user.",
+  "properties": {
+    "code": {
+      "title": "Code",
+      "type": "string"
+    },
+    "field": {
+      "title": "Field",
+      "type": "string"
+    },
+    "kind": {
+      "title": "Kind",
+      "type": "string"
+    },
+    "question": {
+      "title": "Question",
+      "type": "string"
+    }
+  },
+  "required": [
+    "code",
+    "field",
+    "kind",
+    "question"
+  ],
+  "title": "GapOut",
+  "type": "object",
+  "$id": "urn:lifecoach:schema:dto:GapOut:v1"
+}

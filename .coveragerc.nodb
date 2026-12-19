@@ -4,4 +4,6 @@
 [run]
 source = src/lifecoach
 branch = true
-omit = src/lifecoach/storage/postgres.py
+omit =
+    src/lifecoach/storage/postgres.py
+    src/lifecoach/storage/postgres_dispatch.py

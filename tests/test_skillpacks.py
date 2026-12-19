@@ -229,7 +229,7 @@ def test_registry_builtin_is_valid_and_user_dir_optional(tmp_path: Path) -> None
     assert PackRegistry(tmp_path / "missing").all() == PackRegistry().all()
     assert skillpacks.BUILTIN_DIR.is_dir()
     make_pack(tmp_path / "u", "mine")
-    assert [p.key for p in PackRegistry(tmp_path / "u").all()][-1] == "mine"
+    assert "mine" in [p.key for p in PackRegistry(tmp_path / "u").all()]
 
 
 def test_builtin_packs_ship_in_package_data() -> None:
@@ -264,7 +264,7 @@ def read_json(server: Any, uri: str) -> Any:
 def test_packs_are_public_resources_without_scopes_or_a_service(served: Any) -> None:
     listing = read_json(served, "lifecoach://packs")
     assert listing["notice"] == PACK_NOTICE
-    assert listing["packs"] == [
+    assert [p for p in listing["packs"] if p["key"] == "demo"] == [  # built-ins come first
         {
             "key": "demo",
             "title": "Demo pack",
@@ -281,7 +281,10 @@ def test_packs_are_public_resources_without_scopes_or_a_service(served: Any) -> 
 
 
 def test_default_server_serves_only_builtin_packs() -> None:
-    assert read_json(build_server(), "lifecoach://packs")["packs"] == []
+    keys = [p["key"] for p in read_json(build_server(), "lifecoach://packs")["packs"]]
+    assert "career" in keys
+    assert "fitness" in keys
+    assert "relationships" in keys
 
 
 @pytest.mark.parametrize("key", ["nope", "Bad%20Key", "demo%0A"])

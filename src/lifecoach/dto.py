@@ -140,6 +140,43 @@ class ReminderOut(_Out):
     due_on: date
 
 
+class ReminderItemOut(_Out):
+    """A scheduled reminder (pull channel). Content-free apart from the user's own message."""
+
+    id: str
+    goal_id: str | None
+    message: UntrustedText
+    enabled: bool
+    cadence: str
+    timezone: str
+    next_due_at: datetime | None
+    snooze_until: datetime | None
+    last_sent_at: datetime | None
+    updated_at: datetime | None
+
+
+class ReminderListOut(_Out):
+    """All of the user's reminders (at most the per-user cap), newest first."""
+
+    items: tuple[ReminderItemOut, ...]
+
+
+class NudgeOut(_Out):
+    """One due reminder, claimed by this call so it is shown once."""
+
+    reminder_id: str
+    goal_id: str | None
+    message: UntrustedText
+    was_due_at: datetime
+    next_due_at: datetime | None
+
+
+class NudgeListOut(_Out):
+    """Due reminders claimed by this call; empty when nothing is due."""
+
+    items: tuple[NudgeOut, ...]
+
+
 class DomainOut(_Out):
     """A configured life domain."""
 
@@ -177,6 +214,57 @@ class DeletionOut(_Out):
     drafts_deleted: int
 
 
+class GapOut(_Out):
+    """One thing a draft still needs: a stable code and the fixed question to ask the user."""
+
+    code: str
+    field: str
+    kind: str
+    question: str
+
+
+class AnswerOut(_Out):
+    """One answered draft field, with its value written as text (numbers and dates too)."""
+
+    field: str
+    value: UntrustedText
+
+
+class RejectionOut(_Out):
+    """An answer that was not applied: its field, a stable code and a fixed message."""
+
+    field: str
+    code: str
+    message: str
+
+
+class DraftOut(_Out):
+    """A draft goal being formatted: what is answered, what is still asked, the round budget."""
+
+    goal_id: str
+    answers: tuple[AnswerOut, ...]
+    notes: UntrustedText
+    ready: bool
+    gaps: tuple[GapOut, ...]
+    rounds_used: int
+    rounds_left: int
+    exhausted: bool
+
+
+class DraftListOut(_Out):
+    """Every unfinished draft, oldest first."""
+
+    drafts: tuple[DraftOut, ...]
+
+
+class FormatOut(_Out):
+    """Result of one round of answers: what was applied or rejected and the draft afterwards."""
+
+    applied: tuple[str, ...]
+    rejected: tuple[RejectionOut, ...]
+    draft: DraftOut
+
+
 class ErrorOut(_Out):
     """The one error shape: a stable code, a human message and optional details."""
 
@@ -197,9 +285,19 @@ OUTPUT_MODELS: tuple[type[_Out], ...] = (
     SmartCheckOut,
     MilestonePlanOut,
     ReminderOut,
+    ReminderItemOut,
+    ReminderListOut,
+    NudgeOut,
+    NudgeListOut,
     DomainOut,
     DataExportOut,
     DeletionOut,
+    GapOut,
+    AnswerOut,
+    RejectionOut,
+    DraftOut,
+    DraftListOut,
+    FormatOut,
     ErrorOut,
 )
 

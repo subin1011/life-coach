@@ -21,6 +21,10 @@ All user data lives under `LIFECOACH_DATA_DIR` (default `./userdata/`), which is
 Custom life domains: drop a JSON file in `userdata/domains/` (see
 `src/lifecoach/domains/builtin/career.json` for the shape).
 
+Setup guides: [connect an AI app](docs/CLIENT_SETUP.md) (local or remote server) and
+[deploy the remote server](docs/DEPLOYMENT.md); identity provider steps are in
+[docs/IDP_SETUP.md](docs/IDP_SETUP.md).
+
 See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) and the shared AI guidance in
 [AGENTS.md](AGENTS.md). [CLAUDE.md](CLAUDE.md) and `.github/copilot-instructions.md` are
 model-specific entry points to that shared guidance.
@@ -44,4 +48,5 @@ as they are; `PostgresRepository` plugs in behind the same port (`StoreKind.CLOU
   startup, so set an absolute path in your MCP host config), logs to stderr only, and exits with
   code 2 and a one-line message if the folder is unusable. Example host config:
   `{"mcpServers": {"lifecoach": {"command": "lifecoach-mcp-local", "env": {"LIFECOACH_DATA_DIR": "/home/you/lifecoach-data"}}}}`.
+  `lifecoach-mcp-formatter` is a separate stdio server that turns rough goals into formatted ones (drafts, questions, answers; see `docs/LOCAL_GOAL_FILE.md`).
   The API mounts streamable HTTP at `/mcp`; `/mcp` is an OAuth 2.1 resource server: configure `LIFECOACH_OAUTH_*` (see `.env.example`) so it validates bearer JWTs from your identity provider; without that the app refuses to start unless you set the local-only `LIFECOACH_MCP_AUTH_DISABLED=true`. Set `LIFECOACH_MCP_ALLOWED_HOSTS` when serving under a non-loopback hostname.

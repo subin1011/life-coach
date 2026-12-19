@@ -155,3 +155,19 @@ def test_main_reports_invalid_settings_as_a_startup_error(
     finally:
         get_settings.cache_clear()
     assert "lifecoach-mcp-local:" in capsys.readouterr().err
+
+
+async def _list_goals_error(data: Path) -> str:
+    async with _session(data) as session:
+        result = await session.call_tool("list_goals", {})
+        assert result.isError is True
+        return str(result.content[0].text)
+
+
+def test_server_reports_bad_or_unavailable_preference_through_a_tool(tmp_path: Path) -> None:
+    data = tmp_path / "data"
+    data.mkdir()
+    (data / "preferences.json").write_text("{broken")
+    assert "VALIDATION_FAILED" in asyncio.run(asyncio.wait_for(_list_goals_error(data), 60))
+    (data / "preferences.json").write_text('{"default_source": "cloud"}')
+    assert "STORE_NOT_CONFIGURED" in asyncio.run(asyncio.wait_for(_list_goals_error(data), 60))

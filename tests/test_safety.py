@@ -178,13 +178,16 @@ def test_instructions_mention_safety_check_and_stay_short() -> None:
     assert len(COACHING_FLOW) <= 2000
 
 
+BUILTIN_KEYS = ["career", "fitness", "relationships"]
+
+
 def test_user_packs_cannot_take_reserved_safety_names(tmp_path: Path) -> None:
     user = tmp_path / "user"
     make_pack(user, "safety")
     make_pack(user, "safety-core")
     make_pack(user, "safetyish")
     registry = PackRegistry(user)
-    assert [p.key for p in registry.all()] == ["safetyish"]
+    assert [p.key for p in registry.all()] == [*BUILTIN_KEYS, "safetyish"]
     assert {(p.pack, p.reason) for p in registry.problems} == {
         ("safety", "reserved for built-in packs"),
         ("safety-core", "reserved for built-in packs"),

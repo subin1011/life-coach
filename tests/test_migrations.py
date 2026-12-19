@@ -1,4 +1,4 @@
-"""Migrations 0002 and 0003 against a throwaway PostgreSQL (skipped unless one is configured)."""
+"""Migrations 0002 to 0004 against a throwaway PostgreSQL (skipped unless one is configured)."""
 
 from __future__ import annotations
 
@@ -125,7 +125,7 @@ def test_upgrade_downgrade_and_back_on_a_clean_database() -> None:
         alembic(name, "upgrade", "head")
 
 
-@pytest.mark.parametrize(("revision", "steps"), [("0002", "-1"), ("0001", "-2")])
+@pytest.mark.parametrize(("revision", "steps"), [("0003", "-1"), ("0002", "-2"), ("0001", "-3")])
 def test_downgrade_restores_the_earlier_schema(revision: str, steps: str) -> None:
     with throwaway_database() as earlier, throwaway_database() as roundtrip:
         alembic(earlier, "upgrade", revision)

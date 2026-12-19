@@ -78,6 +78,24 @@ class Settings(BaseSettings):
     rate_limit_calls: int = Field(default=60, ge=1, le=100000)
     rate_limit_window_seconds: int = Field(default=60, ge=1, le=86400)
 
+    # Push delivery worker (T33). Email needs smtp_host and mail_from; webhooks need the signing
+    # secret. A channel that is not configured is simply not delivered (and never claimed).
+    smtp_host: str | None = None
+    smtp_port: int = Field(default=587, ge=1, le=65535)
+    smtp_username: str | None = None
+    smtp_password: str | None = Field(default=None, repr=False)
+    smtp_starttls: bool = True
+    mail_from: str | None = None
+    webhook_signing_secret: str | None = Field(default=None, repr=False, min_length=16)
+    delivery_batch_size: int = Field(default=50, ge=1, le=100)
+    delivery_interval_seconds: float = Field(default=30, ge=1, le=3600)
+    delivery_timeout_seconds: float = Field(default=10, ge=1, le=60)
+
+    # Combined local + cloud view (T28, D3). The local server reads the cloud with the user's own
+    # token; both are set or neither is. The token comes from the environment only, never a file.
+    cloud_url: str | None = None
+    cloud_token: str | None = Field(default=None, repr=False)
+
     @field_validator("log_level", mode="before")
     @classmethod
     def _log_level_any_case(cls, value: object) -> object:
@@ -118,6 +136,19 @@ class Settings(BaseSettings):
             raise ValueError("mcp_auth_disabled cannot be combined with OAuth settings.")
         if self.mcp_auth_disabled and self.env is not Environment.LOCAL:
             raise ValueError("mcp_auth_disabled is only allowed in the local environment.")
+        if bool(self.smtp_host) != bool(self.mail_from):
+            raise ValueError("smtp_host and mail_from must be set together.")
+        if bool(self.smtp_username) != bool(self.smtp_password):
+            raise ValueError("smtp_username and smtp_password must be set together.")
+        if self.smtp_username and not self.smtp_starttls:
+            raise ValueError("SMTP credentials are only sent over STARTTLS.")
+        return self
+
+    @model_validator(mode="after")
+    def _cloud_is_complete_and_secure(self) -> Settings:
+        if bool(self.cloud_url) != bool(self.cloud_token):
+            raise ValueError("cloud_url and cloud_token must be set together.")
+        _require_https("cloud_url", self.cloud_url)
         return self
 
     @property
