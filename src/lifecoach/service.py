@@ -143,13 +143,13 @@ class CoachService:
             raise ValidationFailedError(["Give at least one field to change."])
         if changes.status is not None and changes.status not in _EDITABLE_STATUSES:
             raise ValidationFailedError(["Status can only be set to active or paused."])
-        for name in ("start_value", "target_value"):
-            value = given.get(name)
-            if isinstance(value, float) and not math.isfinite(value):
-                raise ValidationFailedError([f"{name} must be a finite number, got {value}."])
+        if goal.status is GoalStatus.DONE and changes.status is not None:
+            raise ValidationFailedError(["A completed goal cannot be reopened or paused."])
         updated = replace(goal, **given)
         issues = validate_goal(updated, self._today())
         if issues:
+            if changes.deadline is None and updated.deadline <= self._today():
+                issues.append("Send a new deadline to edit a goal whose deadline has passed.")
             raise ValidationFailedError(issues)
         return goal_out(self._repo.save_goal(updated))
 
@@ -172,6 +172,8 @@ class CoachService:
         if not math.isfinite(value):
             raise ValidationFailedError([f"Check-in value must be a finite number, got {value}."])
         goal = self._find(goal_id)
+        if goal.state is GoalState.ARCHIVED:
+            raise ConflictError(f"Goal '{goal_id}' is archived and can no longer be changed.")
         if goal.state is not GoalState.FORMATTED:
             raise GoalNotFormattedError(
                 f"Goal '{goal_id}' is {goal.state.value}, not formatted; format it first."
@@ -196,7 +198,8 @@ class CoachService:
         """Streak + goal status + prompts, optionally for one domain."""
         today = self._today()
         reports = [r for r in self.reports() if domain in (None, r.goal.domain)]
-        dates = [c.on for c in self._repo.list_check_ins()]
+        archived = {g.id for g in self._repo.list_goals() if g.state is GoalState.ARCHIVED}
+        dates = [c.on for c in self._repo.list_check_ins() if c.goal_id not in archived]
         keys = [domain] if domain else sorted({r.goal.domain for r in reports})
         prompts = [p for key in keys for p in self._domain(key).review_prompts]
         return ReviewOut(

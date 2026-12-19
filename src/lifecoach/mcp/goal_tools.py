@@ -9,6 +9,7 @@ reaches the client as a tool error whose text is the JSON of ``ErrorOut``
 from __future__ import annotations
 
 import functools
+import logging
 from collections.abc import Callable
 from datetime import date
 from typing import Any, TypeVar
@@ -28,6 +29,7 @@ from lifecoach.models import GoalStatus
 from lifecoach.service import CoachService, GoalChanges, GoalSpec
 from lifecoach.storage.registry import StoreKind, StoreRegistry
 
+_log = logging.getLogger(__name__)
 ServiceFactory = Callable[[], CoachService]
 F = TypeVar("F", bound=Callable[..., Any])
 
@@ -56,6 +58,9 @@ def _report_errors(fn: F) -> F:
             return fn(*args, **kwargs)
         except CoachError as error:
             raise ToolError(error_out(error).model_dump_json()) from error
+        except Exception as error:  # noqa: BLE001 (never leak driver or SQL details to a client)
+            _log.exception("Unexpected failure in tool %s", fn.__name__)
+            raise ToolError("Internal error; the failure was logged on the server.") from error
 
     return wrapper  # type: ignore[return-value]
 

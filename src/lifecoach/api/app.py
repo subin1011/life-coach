@@ -57,7 +57,8 @@ def create_app(
     if audit is None and auth is not None and token_verifier is None and users is None:
         audit = PostgresAuditSink(sessions())
     mcp_server = build_server(
-        service_factory=_cloud_service_factory(sessions()),
+        # Goal tools need a user: without auth (local development) there is none, so omit them.
+        service_factory=_cloud_service_factory(sessions()) if auth else None,
         allowed_hosts=active.mcp_allowed_hosts,
         allowed_origins=active.mcp_allowed_origins,
         auth=auth,

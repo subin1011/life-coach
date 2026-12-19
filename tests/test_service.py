@@ -248,3 +248,39 @@ def test_archive_is_idempotent_and_removes_goal_from_reports(service: CoachServi
     assert service.weekly_review().reports == ()
     with pytest.raises(NotFoundError):
         service.archive_goal("missing")
+
+
+def test_goal_with_non_finite_numbers_is_not_smart(service: CoachService) -> None:
+    for bad in (float("nan"), float("inf")):
+        with pytest.raises(ValidationFailedError, match="finite"):
+            service.add_goal(GoalSpec("career", "t", "u", bad, date(2026, 3, 1), why="w"))
+    goal_id = _create(service)
+    with pytest.raises(ValidationFailedError, match="finite"):
+        service.update_goal(goal_id, GoalChanges(target_value=float("nan")))
+
+
+def test_done_goal_cannot_be_paused_or_reopened(service: CoachService) -> None:
+    goal_id = _create(service)
+    service.check_in(goal_id, 10)
+    with pytest.raises(ValidationFailedError, match="completed"):
+        service.update_goal(goal_id, GoalChanges(status=GoalStatus.ACTIVE))
+
+
+def test_expired_goal_edit_hints_to_send_a_new_deadline(service: CoachService, tmp_path) -> None:
+    JsonFileRepository(tmp_path).save_goal(
+        Goal("old", "career", "t", "u", 0, 5, date(2025, 6, 1), date(2025, 12, 1), why="w")
+    )
+    with pytest.raises(ValidationFailedError, match="new deadline"):
+        service.update_goal("old", GoalChanges(why="fixed"))
+    fixed = service.update_goal("old", GoalChanges(deadline=date(2026, 3, 1)))
+    assert fixed.deadline == date(2026, 3, 1)
+
+
+def test_archived_goals_do_not_feed_the_streak_or_accept_check_ins(service: CoachService) -> None:
+    goal_id = _create(service)
+    service.check_in(goal_id, 1)
+    assert service.weekly_review().streak_weeks == 1
+    service.archive_goal(goal_id)
+    assert service.weekly_review().streak_weeks == 0
+    with pytest.raises(ConflictError, match="archived"):
+        service.check_in(goal_id, 2)

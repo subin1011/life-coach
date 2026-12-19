@@ -147,3 +147,35 @@ def test_a_missing_store_is_reported_not_crashed() -> None:
     factory = service_factory_for(StoreRegistry(), StoreKind.CLOUD, DomainRegistry())
     server = build_server(service_factory=factory)
     assert _error(call(server, FULL, "list_goals"))["code"] == "STORE_NOT_CONFIGURED"
+
+
+def test_input_schemas_describe_dates_and_status_enum(server: Any) -> None:
+    async def listing() -> Any:
+        async with create_connected_server_and_client_session(server._mcp_server) as client:  # noqa: SLF001
+            return (await client.list_tools()).tools
+
+    tools = {t.name: t.inputSchema for t in asyncio.run(listing())}
+    assert tools["create_goal"]["properties"]["deadline"]["format"] == "date"
+    assert "status" in tools["update_goal"]["properties"]
+    assert set(tools["create_goal"]["required"]) == {
+        "domain",
+        "title",
+        "unit",
+        "target_value",
+        "deadline",
+        "why",
+    }
+
+
+def test_unexpected_failures_are_logged_and_not_leaked(
+    server: Any, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    def boom(*_args: Any) -> Any:
+        raise RuntimeError("SELECT secret FROM users host=db.internal")
+
+    monkeypatch.setattr("lifecoach.service.CoachService.list_goals", boom)
+    result = call(server, FULL, "list_goals")
+    assert result.isError is True
+    assert "secret" not in result.content[0].text
+    assert "Internal error" in result.content[0].text
+    assert "db.internal" in caplog.text
