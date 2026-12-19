@@ -12,26 +12,46 @@ import functools
 import logging
 from collections.abc import Callable
 from datetime import date, datetime
-from typing import Any, TypeVar
+from typing import Annotated, Any, Protocol, TypeVar
 
 from mcp.server.fastmcp import FastMCP
 from mcp.server.fastmcp.exceptions import ToolError
 from mcp.types import ToolAnnotations
+from pydantic import Field
 
 from lifecoach.auth.principal import repository_for_principal
 from lifecoach.auth.scopes import GOALS_READ, GOALS_WRITE, requires_scope
 from lifecoach.domains import DomainRegistry
 from lifecoach.dto import GoalListOut, GoalOut, MilestonePlanOut, SmartCheckOut, error_out
-from lifecoach.errors import CoachError
+from lifecoach.errors import CoachError, StoreNotConfiguredError
 from lifecoach.mcp.guardrails import Guardrails
 from lifecoach.mcp.server import add_tool
 from lifecoach.models import GoalStatus
 from lifecoach.paging import DEFAULT_PAGE_SIZE
+from lifecoach.routing import parse_source
 from lifecoach.service import MILESTONE_COUNT, CoachService, GoalChanges, GoalSpec
 from lifecoach.storage.registry import StoreKind, StoreRegistry
 
 _log = logging.getLogger(__name__)
-ServiceFactory = Callable[[], CoachService]
+SOURCE_HELP = (
+    "source is optional: 'local' or 'cloud'. Pass it only when the user named a store; "
+    "otherwise leave it out and the saved default (or the only configured store) is used. "
+    "Fails with STORE_NOT_CONFIGURED for a store this server does not offer, SOURCE_REQUIRED "
+    "when both stores are configured and no default is saved."
+)
+
+
+SourceArg = Annotated[str | None, Field(description=SOURCE_HELP)]
+
+
+class ServiceFactory(Protocol):
+    """Builds the coach service for the current principal and the routed store."""
+
+    def __call__(self, source: SourceArg = None) -> CoachService:
+        """``source`` names the store for this call; ``None`` follows the saved default."""
+        ...
+
+
 F = TypeVar("F", bound=Callable[..., Any])
 
 
@@ -44,7 +64,9 @@ def service_factory_for(
     serves many users.
     """
 
-    def build() -> CoachService:
+    def build(source: SourceArg = None) -> CoachService:
+        if source is not None and parse_source(source) is not kind:
+            raise StoreNotConfiguredError(f"The {source} store is not configured on this server.")
         return CoachService(repository_for_principal(registry, kind), domains)
 
     return build
@@ -96,6 +118,7 @@ def register_goal_tools(
         why: str,
         start_value: float = 0.0,
         idempotency_key: str | None = None,
+        source: SourceArg = None,
     ) -> GoalOut:
         """Create a SMART goal and return it.
 
@@ -108,16 +131,17 @@ def register_goal_tools(
         or NOT_FOUND for an unknown domain.
         """
         spec = GoalSpec(domain, title, unit, target_value, deadline, start_value, why)
-        return service_factory().add_goal(spec, idempotency_key)
+        return service_factory(source).add_goal(spec, idempotency_key)
 
     @requires_scope(GOALS_READ)
     @report_errors
-    def list_goals(
+    def list_goals(  # noqa: PLR0913, PLR0917 (flat tool arguments are the MCP input schema)
         status: GoalStatus | None = None,
         domain: str | None = None,
         include_archived: bool = False,
         limit: int = DEFAULT_PAGE_SIZE,
         cursor: str | None = None,
+        source: SourceArg = None,
     ) -> GoalListOut:
         """List the user's goals one page at a time, oldest first, optionally by status and domain.
 
@@ -128,16 +152,16 @@ def register_goal_tools(
         created while paging shows up only if it sorts after the cursor. Fails with
         VALIDATION_FAILED for a limit out of range or a cursor that did not come from this tool.
         """
-        return service_factory().list_goals(status, domain, include_archived, limit, cursor)
+        return service_factory(source).list_goals(status, domain, include_archived, limit, cursor)
 
     @requires_scope(GOALS_READ)
     @report_errors
-    def get_goal(goal_id: str) -> GoalOut:
+    def get_goal(goal_id: str, source: SourceArg = None) -> GoalOut:
         """Get one goal by id.
 
         Fails with NOT_FOUND when it does not exist and GOAL_NOT_FORMATTED for a draft.
         """
-        return service_factory().get_goal(goal_id)
+        return service_factory(source).get_goal(goal_id)
 
     @requires_scope(GOALS_WRITE)
     @report_errors
@@ -151,6 +175,7 @@ def register_goal_tools(
         why: str | None = None,
         status: GoalStatus | None = None,
         expected_updated_at: datetime | None = None,
+        source: SourceArg = None,
     ) -> GoalOut:
         """Change only the fields given; the result must still be a SMART goal.
 
@@ -162,11 +187,13 @@ def register_goal_tools(
         GOAL_NOT_FORMATTED for a draft, or NOT_FOUND.
         """
         changes = GoalChanges(title, unit, start_value, target_value, deadline, why, status)
-        return service_factory().update_goal(goal_id, changes, expected_updated_at)
+        return service_factory(source).update_goal(goal_id, changes, expected_updated_at)
 
     @requires_scope(GOALS_WRITE)
     @report_errors
-    def archive_goal(goal_id: str, expected_updated_at: datetime | None = None) -> GoalOut:
+    def archive_goal(
+        goal_id: str, expected_updated_at: datetime | None = None, source: SourceArg = None
+    ) -> GoalOut:
         """Retire a goal: it leaves listings, reports and reviews but its history is kept.
 
         Archiving is permanent in this version and safe to repeat. Pass expected_updated_at (the
@@ -174,7 +201,7 @@ def register_goal_tools(
         the goal changed since; it is ignored for a goal that is already archived. A draft fails
         with GOAL_NOT_FORMATTED. A timezone-less value fails with VALIDATION_FAILED.
         """
-        return service_factory().archive_goal(goal_id, expected_updated_at)
+        return service_factory(source).archive_goal(goal_id, expected_updated_at)
 
     @requires_scope(GOALS_READ)
     @report_errors
@@ -186,6 +213,7 @@ def register_goal_tools(
         deadline: date,
         why: str,
         start_value: float = 0.0,
+        source: SourceArg = None,
     ) -> SmartCheckOut:
         """Check a proposed goal against SMART without saving it.
 
@@ -194,18 +222,20 @@ def register_goal_tools(
         NOT_FOUND for an unknown domain.
         """
         spec = GoalSpec(domain, title, unit, target_value, deadline, start_value, why)
-        return service_factory().check_smart(spec)
+        return service_factory(source).check_smart(spec)
 
     @requires_scope(GOALS_READ)
     @report_errors
-    def plan_milestones(goal_id: str, count: int = MILESTONE_COUNT) -> MilestonePlanOut:
+    def plan_milestones(
+        goal_id: str, count: int = MILESTONE_COUNT, source: SourceArg = None
+    ) -> MilestonePlanOut:
         """Propose evenly spaced milestones (dates and values) for an existing goal.
 
         The last milestone is the goal target. Nothing is stored. count is 1 to 12. Fails with
         VALIDATION_FAILED (bad count), NOT_FOUND, GOAL_NOT_FORMATTED for a draft, or CONFLICT
         for an archived goal.
         """
-        return service_factory().plan_milestones(goal_id, count)
+        return service_factory(source).plan_milestones(goal_id, count)
 
     add_tool(server, create_goal, annotations=_CREATE, guardrails=guardrails)
     add_tool(server, list_goals, annotations=_READ, guardrails=guardrails)

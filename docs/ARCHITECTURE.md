@@ -276,6 +276,15 @@ be joined to its audit row. Metrics and tracing are out of scope.
 
 `routing.py` resolves the store per call: explicit source, saved default (`preferences.json` in the data dir), the only configured store, else `SOURCE_REQUIRED`. See ADR-0004.
 
+## Combined local and cloud view (T28)
+The local MCP server offers `combined_progress`: every active goal across both stores, each shown
+once, with per-store status (see ADR-0004). The cloud is read only when `LIFECOACH_CLOUD_URL` and
+`LIFECOACH_CLOUD_TOKEN` are set; the token is read from the environment and never stored. The
+cloud reader makes one `get_progress` call per active goal (N+1), which is fine for a personal goal
+count. Logic: `lifecoach/combined.py`; client: `lifecoach/cloud_client.py`; tool:
+`lifecoach/mcp/combined_tools.py`.
+
+
 ## Accountability (T35)
 
 `frameworks/accountability.py` classifies a person's weekly check-in status (`new`, `on_track`,
