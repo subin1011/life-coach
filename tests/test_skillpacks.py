@@ -283,6 +283,7 @@ def test_packs_are_public_resources_without_scopes_or_a_service(served: Any) -> 
 def test_default_server_serves_only_builtin_packs() -> None:
     keys = [p["key"] for p in read_json(build_server(), "lifecoach://packs")["packs"]]
     assert "career" in keys
+    assert "fitness" in keys
 
 
 @pytest.mark.parametrize("key", ["nope", "Bad%20Key", "demo%0A"])
