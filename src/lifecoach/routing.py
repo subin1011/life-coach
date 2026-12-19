@@ -50,8 +50,8 @@ def resolve_source(
             hint = (
                 ""
                 if explicit is not None
-                else f" It is the saved default source; delete {PREFERENCES_FILE} in the data"
-                " directory to reset it."
+                else f" It is the saved default source; clear it with `lifecoach source clear` or"
+                f" the clear_source_preference tool (or delete {PREFERENCES_FILE})."
             )
             raise StoreNotConfiguredError(f"The {chosen.value} store is not configured.{hint}")
         return chosen

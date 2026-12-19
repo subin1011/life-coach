@@ -71,17 +71,17 @@ def main() -> int:
         root = prepare_data_dir(data_dir())
         _log.info("Serving local goals from %s", root)
         principal = local_principal(settings.local_user_id, ALL_SCOPES)
-        factory = routed_service_factory(
-            StoreRegistry.for_local(root),
-            DomainRegistry(root / "domains"),
-            SourcePreferenceStore(root),
-        )
+        registry = StoreRegistry.for_local(root)
+        preference = SourcePreferenceStore(root)
+        factory = routed_service_factory(registry, DomainRegistry(root / "domains"), preference)
         server = build_server(
             LOCAL_NAME,
             LOCAL_INSTRUCTIONS,
             service_factory=factory,
             reminder_service_factory=reminder_service_factory_for(local_reminder_factory(root)),
             packs=PackRegistry(root / "packs"),
+            source_preference=preference,
+            configured_sources=registry.configured,
         )
     except (LocalServerError, ValidationError, CoachError) as error:
         print(f"lifecoach-mcp-local: {error}", file=sys.stderr)

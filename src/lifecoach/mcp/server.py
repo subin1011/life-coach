@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Collection
 from dataclasses import dataclass
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from mcp.server.auth.provider import TokenVerifier
 from mcp.server.auth.settings import AuthSettings
@@ -17,8 +17,12 @@ from lifecoach.format_service import FormatService
 from lifecoach.mcp.guardrails import Guardrails
 from lifecoach.mcp.guidance import COACHING_FLOW
 from lifecoach.reminder_service import ReminderService
-from lifecoach.service import CoachService
 from lifecoach.skillpacks import PackRegistry
+
+if TYPE_CHECKING:
+    from lifecoach.mcp.goal_tools import ServiceFactory
+    from lifecoach.routing import SourcePreferenceStore
+    from lifecoach.storage.registry import StoreKind
 
 DEFAULT_NAME = "lifecoach"
 DEFAULT_INSTRUCTIONS = COACHING_FLOW
@@ -87,11 +91,13 @@ def build_server(  # noqa: PLR0913 - one optional collaborator per concern
     allowed_origins: list[str] | None = None,
     auth: HttpAuth | None = None,
     guardrails: Guardrails | None = None,
-    service_factory: Callable[[], CoachService] | None = None,
+    service_factory: ServiceFactory | None = None,
     packs: PackRegistry | None = None,
     reminder_service_factory: Callable[[], ReminderService] | None = None,
     formatter_factory: Callable[[], FormatService] | None = None,
     coach_surfaces: bool = True,
+    source_preference: SourcePreferenceStore | None = None,
+    configured_sources: Callable[[], Collection[StoreKind]] | None = None,
 ) -> FastMCP:
     """Build a FastMCP server with the shared tool set.
 
@@ -117,6 +123,9 @@ def build_server(  # noqa: PLR0913 - one optional collaborator per concern
             formatter tools are registered (the separate formatter server, T23).
         coach_surfaces: Register the coaching guide, skill packs and prompts. The formatter server
             turns it off: those name coach tools it does not offer.
+        source_preference: The saved default source (local server only). With it and
+            ``configured_sources``, the get/set/clear source preference tools are registered.
+        configured_sources: The stores this server has, read on each call.
 
     Returns:
         A server whose streamable-HTTP app answers at ``/mcp`` (see ``MCP_PATH``).
@@ -161,6 +170,10 @@ def build_server(  # noqa: PLR0913 - one optional collaborator per concern
         register_progress_tools(server, service_factory, guardrails)
         register_data_tools(server, service_factory, guardrails)
         register_resources(server, service_factory, guardrails)
+    if source_preference is not None and configured_sources is not None:
+        from lifecoach.mcp.source_tools import register_source_tools  # noqa: PLC0415
+
+        register_source_tools(server, source_preference, configured_sources, guardrails)
     if reminder_service_factory is not None:
         from lifecoach.mcp.reminder_tools import register_reminder_tools  # noqa: PLC0415
 
