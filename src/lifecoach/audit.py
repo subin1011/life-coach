@@ -22,7 +22,10 @@ _log = logging.getLogger(__name__)
 
 @dataclass(frozen=True)
 class AuditEvent:
-    """One tool call: caller, tool name, outcome and request id. Metadata only."""
+    """One tool call: caller, tool name, outcome and request id. Metadata only.
+
+    ``request_id`` is generated per call (the JSON-RPC id is only unique within a session).
+    """
 
     user_id: str
     tool: str

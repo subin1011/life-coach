@@ -23,6 +23,7 @@ from sqlalchemy import (
     Date,
     DateTime,
     Double,
+    Identity,
     Integer,
     MetaData,
     Row,
@@ -91,12 +92,12 @@ USERS = Table(
 AUDIT_LOG = Table(
     "audit_log",
     _metadata,
-    Column("id", BigInteger, primary_key=True),
+    Column("id", BigInteger, Identity(always=True), primary_key=True),
     Column("user_id", Uuid, nullable=False),
     Column("tool", Text, nullable=False),
     Column("outcome", Text, nullable=False),
     Column("request_id", Text, nullable=False),
-    Column("occurred_at", DateTime(timezone=True), server_default=func.now()),
+    Column("occurred_at", DateTime(timezone=True), nullable=False, server_default=func.now()),
 )
 
 

@@ -260,3 +260,55 @@ def test_remote_app_limits_and_audits_each_verified_user_over_http() -> None:
         ("ping", "RATE_LIMITED"),
     ]
     assert len({e.user_id for e in sink.events}) == 1
+
+
+def test_only_the_first_refusal_in_a_window_is_flagged_new_and_audited() -> None:
+    clock = Clock()
+    limiter = SlidingWindowRateLimiter(1, 10, clock)
+    limiter.hit("a")
+    flags = []
+    for _ in range(3):
+        with pytest.raises(RateLimitedError) as info:
+            limiter.hit("a")
+        flags.append(info.value.repeat)
+    assert flags == [False, True, True]
+    clock.now += 10
+    limiter.hit("a")  # accepted again: the next refusal is new
+    with pytest.raises(RateLimitedError) as info:
+        limiter.hit("a")
+    assert info.value.repeat is False
+
+    sink = InMemoryAuditSink()
+    tool = Guardrails(SlidingWindowRateLimiter(1, 60), sink).wrap(make_tool([]))
+    with principal_scope(alice("goals:read")):
+        tool("a")
+        for _ in range(5):
+            with pytest.raises(RateLimitedError):
+                tool("b")
+    assert [e.outcome for e in sink.events] == ["ok", "RATE_LIMITED"]
+
+
+def test_idle_sweep_runs_at_most_once_per_window() -> None:
+    clock = Clock()
+    limiter = SlidingWindowRateLimiter(1, 10, clock)
+    limiter.hit("a")
+    clock.now += 5
+    limiter.hit("b")
+    assert set(limiter._calls) == {"a", "b"}  # noqa: SLF001
+    clock.now += 6
+    limiter.hit("c")
+    assert set(limiter._calls) == {"b", "c"}  # noqa: SLF001
+
+
+def test_a_cancelled_call_is_not_audited_as_a_failure() -> None:
+    sink = InMemoryAuditSink()
+
+    @requires_scope("goals:read")
+    async def slow() -> str:
+        """Slow."""
+        raise asyncio.CancelledError
+
+    tool = Guardrails(None, sink).wrap(slow)
+    with principal_scope(alice("goals:read")), pytest.raises(asyncio.CancelledError):
+        asyncio.run(tool())
+    assert sink.events == []

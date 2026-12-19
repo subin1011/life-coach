@@ -42,6 +42,8 @@ class SlidingWindowRateLimiter:
         self._window = window_seconds
         self._clock = clock
         self._calls: dict[str, deque[float]] = {}
+        self._refusing: set[str] = set()
+        self._last_sweep = clock()
         self._lock = threading.Lock()
 
     def hit(self, key: str) -> None:
@@ -53,15 +55,23 @@ class SlidingWindowRateLimiter:
                 calls.popleft()
             if len(calls) >= self._limit:
                 retry_after = max(1, math.ceil(self._window - (now - calls[0])))
+                repeat = key in self._refusing
+                self._refusing.add(key)
                 raise RateLimitedError(
                     f"Rate limit exceeded; retry in {retry_after} seconds.",
                     retry_after_seconds=retry_after,
+                    repeat=repeat,
                 )
+            self._refusing.discard(key)
             calls.append(now)
-            self._evict_idle(now)
+            self._sweep(now)
 
-    def _evict_idle(self, now: float) -> None:
-        """Drop keys whose calls have all left the window, so memory follows active users."""
+    def _sweep(self, now: float) -> None:
+        """At most once per window, drop idle keys so memory follows active users."""
+        if now - self._last_sweep < self._window:
+            return
+        self._last_sweep = now
         idle = [k for k, calls in self._calls.items() if now - calls[-1] >= self._window]
         for key in idle:
             del self._calls[key]
+            self._refusing.discard(key)

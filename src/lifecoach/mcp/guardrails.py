@@ -19,7 +19,7 @@ from typing import Any, TypeVar
 from lifecoach.audit import AuditEvent, AuditSink, outcome_of, record_safely
 from lifecoach.auth.principal import Principal
 from lifecoach.auth.scopes import request_principal_or_current
-from lifecoach.errors import UnauthenticatedError
+from lifecoach.errors import RateLimitedError, UnauthenticatedError
 from lifecoach.ratelimit import RateLimiter
 
 F = TypeVar("F", bound=Callable[..., Any])
@@ -50,16 +50,23 @@ class Guardrails:
         try:
             if principal is not None and self.limiter is not None:
                 self.limiter.hit(principal.user_id)
-        except BaseException as error:
+        except Exception as error:
             self._after(principal, tool, request_id, error)
             raise
         return principal, request_id
 
     def _after(
-        self, principal: Principal | None, tool: str, request_id: str, error: BaseException | None
+        self, principal: Principal | None, tool: str, request_id: str, error: Exception | None
     ) -> None:
-        """Audit the outcome for an identified caller."""
-        if principal is not None and self.audit is not None:
+        """Audit the outcome for an identified caller.
+
+        A repeated refusal inside one limit window is not audited again, so a client that keeps
+        hammering cannot turn the limit into a stream of database writes. Cancellation
+        (``CancelledError``) is not an ``Exception``, so an abandoned call is not audited as a
+        failure.
+        """
+        repeat = isinstance(error, RateLimitedError) and error.repeat
+        if principal is not None and self.audit is not None and not repeat:
             event = AuditEvent(principal.user_id, tool, outcome_of(error), request_id)
             record_safely(self.audit, event)
 
@@ -69,7 +76,7 @@ class Guardrails:
             principal, request_id = self._before(fn.__name__)
             try:
                 result = fn(*args, **kwargs)
-            except BaseException as error:
+            except Exception as error:
                 self._after(principal, fn.__name__, request_id, error)
                 raise
             self._after(principal, fn.__name__, request_id, None)
@@ -85,7 +92,7 @@ class Guardrails:
             principal, request_id = self._before(fn.__name__)
             try:
                 result = await coroutine(*args, **kwargs)
-            except BaseException as error:
+            except Exception as error:
                 self._after(principal, fn.__name__, request_id, error)
                 raise
             self._after(principal, fn.__name__, request_id, None)
