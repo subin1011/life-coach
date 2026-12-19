@@ -72,6 +72,10 @@ def _to_row(reminder: Reminder) -> dict[str, Any]:
 def _from_row(row: dict[str, Any]) -> Reminder:
     """Parse one row; raises :class:`ValidationFailedError` when it is unreadable or not local."""
     try:
+        if type(row["enabled"]) is not bool or not isinstance(row["id"], str):
+            raise ValueError("bad field type")
+        if row["goal_id"] is not None and not isinstance(row["goal_id"], str):
+            raise ValueError("bad field type")
         channel = ReminderChannel(row["channel"])
         if channel not in LOCAL_CHANNELS:
             raise ValidationFailedError([f"Channel '{channel.value}' is not local."])
@@ -198,7 +202,9 @@ class LocalReminderStore(ReminderRepository):
             try:
                 reminders.append(_from_row(row))
             except ValidationFailedError:
-                _LOG.warning("Skipping reminder %s: stored row is unreadable.", row.get("id"))
+                _LOG.warning(
+                    "Skipping reminder %r: stored row is unreadable.", str(row.get("id"))[:64]
+                )
         return reminders
 
 

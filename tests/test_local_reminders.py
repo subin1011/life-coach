@@ -231,3 +231,21 @@ def test_factory_scopes_by_owner_and_validates(tmp_path):
     assert alice.list_reminders() == [saved]
     with pytest.raises(ValidationFailedError):
         build(Owner("../evil"))
+
+
+@pytest.mark.parametrize(
+    "damage",
+    [
+        {"next_due_at": "2026-03-01T08:00:00"},  # naive time
+        {"enabled": "yes"},
+        {"id": 7},
+        {"goal_id": 7},
+    ],
+)
+def test_hand_edited_rows_with_bad_values_are_skipped(store, tmp_path, damage):
+    good = store.save_reminder(make())
+    rows = json.loads(path(tmp_path).read_text(encoding="utf-8"))
+    bad = {**rows[0], "id": str(uuid.uuid4()), **damage}
+    path(tmp_path).write_text(json.dumps([*rows, bad]), encoding="utf-8")
+    assert store.list_reminders() == [good]
+    assert store.list_due(NOW + timedelta(days=30)) == [good]
