@@ -71,7 +71,8 @@ Ask the assistant: "Use Life Coach to call ping." You should get a short reply. 
 - The server exits with code 2 and one line on stderr when the data folder cannot be created or
   written. Fix the path or its permissions.
 - If your app shows "command not found", use the full path to `lifecoach-mcp-local`.
-- Setting `LIFECOACH_ENV` to anything but `local` stops the server with an error. Leave it unset.
+- Setting `LIFECOACH_ENV` to anything but `local` stops the server with an error message (and a
+  longer error trace). Leave it unset.
 - Your app's MCP log shows the server's messages. They are JSON lines with passwords, tokens and
   e-mail addresses removed.
 
@@ -103,7 +104,7 @@ login, so nobody else can see it.
 | "Missing required scope: goals:read." | You did not grant that permission. Reconnect and grant it. |
 | `421 Invalid Host header` | The host has not added its public name to `LIFECOACH_MCP_ALLOWED_HOSTS`, or its proxy changes the Host header. |
 | `403` on a browser app | The app's address is not in `LIFECOACH_MCP_ALLOWED_ORIGINS`. |
-| "RATE_LIMITED" | Too many calls in a minute. Wait and try again. |
+| "RATE_LIMITED" | Too many calls in the host's rate-limit window (60 seconds unless changed). Wait and try again. |
 | "GOAL_NOT_FORMATTED" | The goal is still a draft. Finish formatting it, then coach it. |
 
 Each error is explained in [ERRORS.md](ERRORS.md).

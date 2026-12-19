@@ -61,17 +61,25 @@ local development only, serves no goal tools, and cannot be combined with the OA
 
 ## 3. Create the tables
 
-Both Alembic and the app read `LIFECOACH_DATABASE_URL`. Run the migration with the **owner** URL:
+Both Alembic and the app read `LIFECOACH_DATABASE_URL`, so use a different URL for each step.
 
-```bash
-LIFECOACH_ENV=local \
-LIFECOACH_DATABASE_URL='postgresql+psycopg://lifecoach_owner:...@db-host/lifecoach' \
-make db-upgrade
-```
+1. If the owner login does not have `CREATEROLE`, a Postgres superuser must first run the
+   `CREATE ROLE lifecoach_app ...` line from step 1. Otherwise the migration fails.
+2. Take a backup.
+3. Run the migration with the **owner** URL:
 
-Then grant the role (step 1) and start the server with the **app login** URL.
-Migration 0003 builds an index the plain way, so writes to goals wait while it builds. Do upgrades in a quiet moment. Take a backup first. Going back (`make db-downgrade`)
-loses data added by the later migrations.
+   ```bash
+   LIFECOACH_ENV=local \
+   LIFECOACH_DATABASE_URL='postgresql+psycopg://lifecoach_owner:...@db-host/lifecoach' \
+   make db-upgrade
+   ```
+
+4. Run the `GRANT lifecoach_app TO lifecoach_login;` line from step 1.
+5. Start the server (step 4) with the **app login** URL.
+
+Migration 0003 builds an index the plain way, so writes to goals wait while it builds. Do
+upgrades in a quiet moment. Going back (`make db-downgrade`) loses data added by the later
+migrations.
 
 ## 4. Run the server
 
@@ -96,12 +104,14 @@ workers.
 
 1. `curl https://coach.example.com/health` returns `{"status":"ok", ...}`.
 2. `curl https://coach.example.com/health/db` returns ok, which proves the database login works.
-   Both health URLs need no login and show nothing private. Do not put anything secret in them.
+   The proxy's public name is what `LIFECOACH_MCP_ALLOWED_HOSTS` allows. It replaces the localhost
+   defaults, so calling the app directly on `127.0.0.1:8000/mcp` then returns 421. Both health URLs need no login and show nothing private. Do not put anything secret in them.
 3. `curl -i -X POST https://coach.example.com/mcp` returns `401` with a `WWW-Authenticate` header
    that points at `/.well-known/oauth-protected-resource/mcp`.
 4. Connect a client as described in [CLIENT_SETUP.md](CLIENT_SETUP.md). Calling `ping` should work
    with any valid token. A goal tool with a token that has no scopes should say
-   "Missing required scope".
+   "Missing required scope". Getting a test token is done in your identity provider, see
+   [IDP_SETUP.md](IDP_SETUP.md) (section 5).
 
 ## Day-two care
 
@@ -110,7 +120,10 @@ workers.
 - **Logs.** The server writes JSON lines to stderr with secrets and e-mail addresses removed.
   The `audit_log` table records which tool a user called and whether it worked. It never stores
   goal text.
-- **Privacy rights.** Deleting a user row removes all their data, audit entries included.
+- **Privacy rights.** Deleting a user row removes all their data, audit entries included. Row
+  security applies to everyone, even the owner, so a plain `DELETE` finds nothing. In one
+  transaction run `SELECT set_config('app.user_id', '<user uuid>', true);` and then
+  `DELETE FROM users WHERE id = '<user uuid>';`.
 - **Updates.** Pull the new code, take a backup, run `make db-upgrade` with the owner URL, restart.
-- **What the server owner can see.** Anyone with direct database admin access can read stored
-  goals. Tell your users who that is.
+- **What the server owner can see.** A database superuser, or anyone who can set the user id as
+  above, can read stored goals. Tell your users who that is.
