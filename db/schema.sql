@@ -91,7 +91,8 @@ CREATE TABLE check_ins (
 CREATE INDEX check_ins_user_goal_date_idx ON check_ins (user_id, goal_id, on_date);
 
 -- Reminder rows are content-free by design (D6): the message template never holds goal text.
--- `cadence` is an opaque RRULE-lite document owned by the cadence engine (T31).
+-- `cadence` is the versioned JSON document of `lifecoach.reminders.cadence` (T31); the database does
+-- not validate it. An enabled reminder always has `next_due_at` (kept by the Python lifecycle).
 CREATE TABLE reminders (
     id               UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     user_id          UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
