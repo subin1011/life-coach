@@ -113,3 +113,16 @@ returns the updated draft, the rejections (fixed messages that never echo the an
 gap report. `MAX_ROUNDS` (5) caps question rounds; the caller keeps the round number and
 `FormatResult.exhausted` says when to stop asking. `finalize(draft, today)` returns the formatted
 `Goal` (same `id`) or raises `ValidationFailedError` listing the remaining gaps.
+
+### Formatter MCP server (T23)
+
+`lifecoach-mcp-formatter` (`mcp/formatter_server.py`) is a separate stdio server over the same local
+store as `lifecoach-mcp-local`. Tools: `start_draft(notes?)`, `list_drafts`, `get_draft(goal_id)`,
+`answer_questions(goal_id, answers)` and `finish_goal(goal_id)`; scopes `goals:read` / `goals:write`.
+The host model asks the user the returned questions and sends only what they said; the server
+asks nothing and invents nothing. `FormatService` (`format_service.py`) keeps the round number per
+user and draft **in memory** (drafts have no counter field): five rounds per draft, then
+`ROUND_LIMIT` and `exhausted`. A server restart gives a fresh budget. Each `answer_questions` call
+uses one round; calls with no answers, or more than eight, fail with `VALIDATION_FAILED` and use
+none. `finish_goal` saves the formatted goal over the draft under the same id.
+
