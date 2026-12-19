@@ -99,6 +99,10 @@ class StoreRegistry:
         """Configure (or replace) the factory for ``kind``."""
         self._factories[kind] = factory
 
+    def configured(self) -> frozenset[StoreKind]:
+        """The store kinds that have a factory."""
+        return frozenset(self._factories)
+
     def get(self, kind: StoreKind, owner: StoreOwner) -> Repository:
         """Repository for ``kind`` scoped to ``owner``.
 

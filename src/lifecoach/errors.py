@@ -20,6 +20,7 @@ class ErrorCode(str, Enum):
     CONFLICT = "CONFLICT"
     UNAUTHENTICATED = "UNAUTHENTICATED"
     STORE_NOT_CONFIGURED = "STORE_NOT_CONFIGURED"
+    SOURCE_REQUIRED = "SOURCE_REQUIRED"
 
 
 class CoachError(Exception):
@@ -100,3 +101,9 @@ class StoreNotConfiguredError(CoachError):
     """The requested goal store (for example cloud) has no backend configured."""
 
     code = ErrorCode.STORE_NOT_CONFIGURED
+
+
+class SourceRequiredError(CoachError):
+    """More than one store is configured and neither the call nor a preference picked one."""
+
+    code = ErrorCode.SOURCE_REQUIRED
