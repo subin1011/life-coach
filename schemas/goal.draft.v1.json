@@ -1,0 +1,167 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:lifecoach:schema:goal-draft:v1",
+  "title": "Draft goal",
+  "description": "A goal the user has started but the formatter has not completed. Only id and state are required; null or absent means not answered yet. Structural contract: validate_draft_goal is the authority and also rejects impossible calendar dates.",
+  "type": "object",
+  "properties": {
+    "id": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "\\S"
+    },
+    "state": {
+      "const": "draft"
+    },
+    "schema_version": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 1
+    },
+    "source": {
+      "enum": [
+        "cloud",
+        "local"
+      ]
+    },
+    "status": {
+      "enum": [
+        "active",
+        "done",
+        "paused"
+      ]
+    },
+    "origin_id": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "minLength": 1
+    },
+    "updated_at": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "date-time"
+    },
+    "domain": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "title": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "unit": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "start_value": {
+      "type": [
+        "number",
+        "null"
+      ]
+    },
+    "target_value": {
+      "type": [
+        "number",
+        "null"
+      ]
+    },
+    "start_date": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "pattern": "^(\\s*|[0-9]{4}-[0-9]{2}-[0-9]{2})$"
+    },
+    "deadline": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "pattern": "^(\\s*|[0-9]{4}-[0-9]{2}-[0-9]{2})$"
+    },
+    "why": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "notes": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "provenance": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "properties": {
+        "domain": {
+          "enum": [
+            "user",
+            "derived"
+          ]
+        },
+        "title": {
+          "enum": [
+            "user",
+            "derived"
+          ]
+        },
+        "unit": {
+          "enum": [
+            "user",
+            "derived"
+          ]
+        },
+        "start_value": {
+          "enum": [
+            "user",
+            "derived"
+          ]
+        },
+        "target_value": {
+          "enum": [
+            "user",
+            "derived"
+          ]
+        },
+        "start_date": {
+          "enum": [
+            "user",
+            "derived"
+          ]
+        },
+        "deadline": {
+          "enum": [
+            "user",
+            "derived"
+          ]
+        },
+        "why": {
+          "enum": [
+            "user",
+            "derived"
+          ]
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  "required": [
+    "id",
+    "state"
+  ],
+  "additionalProperties": false
+}
