@@ -86,7 +86,7 @@ class SourcePreferenceStore:
     def set(self, kind: str | StoreKind) -> StoreKind:
         """Save ``kind`` as the default (atomic replace) and return it."""
         chosen = parse_source(kind)
-        self._path.parent.mkdir(parents=True, exist_ok=True)
+        self._path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
         fd, tmp = tempfile.mkstemp(dir=self._path.parent, prefix=".preferences-")
         try:
             with os.fdopen(fd, "w", encoding="utf-8") as handle:

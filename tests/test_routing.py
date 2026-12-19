@@ -154,3 +154,13 @@ def test_local_only_server_with_cloud_preference_fails_loudly(tmp_path: Path) ->
     prefs.set("cloud")
     with principal_scope(local_principal("me")), pytest.raises(StoreNotConfiguredError):
         factory()
+
+
+def test_explicit_source_beats_preference_and_bad_source_fails(tmp_path: Path) -> None:
+    factory, prefs = _factory(tmp_path, cloud=True)
+    prefs.set("cloud")
+    with principal_scope(local_principal("me")):
+        factory(source="local")
+        factory(source="cloud")
+        with pytest.raises(ValidationFailedError):
+            factory(source="mars")
