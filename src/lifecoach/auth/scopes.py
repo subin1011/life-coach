@@ -35,7 +35,7 @@ SCOPE_DESCRIPTIONS: Final[dict[str, str]] = {
     GOALS_READ: "View your goals, milestones and domains.",
     GOALS_WRITE: "Create, change and archive your goals and milestones.",
     PROGRESS_READ: "View your check-ins, progress and weekly reviews.",
-    PROGRESS_WRITE: "Record check-ins and weekly reviews.",
+    PROGRESS_WRITE: "Record check-ins.",
     REMINDERS_MANAGE: "View and change your reminders.",
 }
 ALL_SCOPES: Final[frozenset[str]] = frozenset(SCOPE_DESCRIPTIONS)

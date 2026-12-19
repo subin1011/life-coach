@@ -319,3 +319,27 @@ def test_check_in_rejects_an_overlong_note(service: CoachService) -> None:
     with pytest.raises(ValidationFailedError, match="at most"):
         service.check_in(goal.id, 1, "n" * 2001)
     assert service.check_in(goal.id, 1, "n" * 2000).note == "n" * 2000
+
+
+def test_weekly_review_domain_filter_limits_reports_and_streak(tmp_path) -> None:
+    (tmp_path / "domains").mkdir()
+    (tmp_path / "domains" / "fitness.json").write_text(
+        '{"key": "fitness", "name": "Fitness", "review_prompts": ["How did training go?"]}'
+    )
+    ids = iter(f"id{n}" for n in range(10))
+    service = CoachService(
+        JsonFileRepository(tmp_path),
+        DomainRegistry(tmp_path / "domains"),
+        today=lambda: date(2026, 4, 1),
+        new_id=lambda: next(ids),
+    )
+    career = add(service)
+    fitness = add(service, domain="fitness")
+    service.check_in(fitness.id, 2)
+    both = service.weekly_review()
+    assert len(both.reports) == 2
+    assert both.streak_weeks == 1
+    only = service.weekly_review("career")
+    assert [r.goal.id for r in only.reports] == [career.id]
+    assert only.streak_weeks == 0
+    assert service.weekly_review("fitness").prompts == ("How did training go?",)

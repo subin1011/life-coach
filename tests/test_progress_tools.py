@@ -127,7 +127,9 @@ def test_failures_carry_the_stable_error_shape(server: Any) -> None:
     assert error(call(server, FULL, "get_progress", {"goal_id": "nope"}))["code"] == "NOT_FOUND"
     assert error(call(server, FULL, "weekly_review", {"domain": "nope"}))["code"] == "NOT_FOUND"
     long_note = {"goal_id": goal["id"], "value": 1, "note": "n" * 2001}
-    assert error(call(server, FULL, "check_in", long_note))["code"] == "VALIDATION_FAILED"
+    assert call(server, FULL, "check_in", long_note).isError is True
+    exact = {"goal_id": goal["id"], "value": 1, "note": "n" * 2000}
+    assert call(server, FULL, "check_in", exact).isError is False
     call(server, FULL, "archive_goal", {"goal_id": goal["id"]})
     assert error(call(server, FULL, "check_in", {"goal_id": goal["id"], "value": 1}))["code"] == (
         "CONFLICT"
@@ -157,3 +159,40 @@ def test_users_never_see_each_others_progress(server: Any) -> None:
     review = call(server, bob, "weekly_review").structuredContent
     assert review["reports"] == []
     assert review["streak_weeks"] == 0
+
+
+def test_note_limit_is_published_in_the_input_schema(server: Any) -> None:
+    async def listing() -> Any:
+        async with create_connected_server_and_client_session(server._mcp_server) as client:  # noqa: SLF001
+            return (await client.list_tools()).tools
+
+    schema = {t.name: t.inputSchema for t in asyncio.run(listing())}["check_in"]
+    assert schema["properties"]["note"]["maxLength"] == 2000
+
+
+def test_a_descending_goal_completes_when_the_value_falls_to_target(server: Any) -> None:
+    goal = make_goal(server, unit="kg", start_value=80, target_value=70)
+    call(server, FULL, "check_in", {"goal_id": goal["id"], "value": 75})
+    mid = call(server, FULL, "get_progress", {"goal_id": goal["id"]}).structuredContent
+    assert mid["percent"] == 50.0
+    call(server, FULL, "check_in", {"goal_id": goal["id"], "value": 69})
+    got = call(server, FULL, "get_goal", {"goal_id": goal["id"]}).structuredContent
+    assert got["status"] == "done"
+
+
+def test_get_progress_works_for_a_paused_goal(server: Any) -> None:
+    goal = make_goal(server)
+    call(server, FULL, "update_goal", {"goal_id": goal["id"], "status": "paused"})
+    paused = call(server, FULL, "get_progress", {"goal_id": goal["id"]}).structuredContent
+    assert paused["goal"]["status"] == "paused"
+
+
+def test_weekly_review_without_goals_still_offers_prompts(server: Any) -> None:
+    review = call(server, FULL, "weekly_review").structuredContent
+    assert review["reports"] == []
+    assert review["prompts"]
+
+
+def test_unscoped_principal_is_denied_every_progress_tool(server: Any) -> None:
+    for name in TOOLS:
+        assert call(server, principal(), name, ARGS[name]).isError is True
