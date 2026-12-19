@@ -32,7 +32,7 @@ build-backend = "setuptools.build_meta"
 where = ["src"]
 
 [tool.setuptools.package-data]
-lifecoach = ["domains/builtin/*.json"]
+lifecoach = ["domains/builtin/*.json", "skillpacks/builtin/**/*"]
 
 [tool.ruff]
 line-length = 100

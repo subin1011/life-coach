@@ -10,6 +10,7 @@ from lifecoach.mcp.goal_tools import service_factory_for
 from lifecoach.mcp.guidance import COACHING_FLOW
 from lifecoach.mcp.server import build_server
 from lifecoach.settings import get_settings
+from lifecoach.skillpacks import PackRegistry
 from lifecoach.storage import StoreKind, StoreRegistry
 
 LOCAL_NAME = "lifecoach-local"
@@ -27,7 +28,12 @@ def main() -> None:
         StoreRegistry.for_local(root), StoreKind.LOCAL, DomainRegistry(root / "domains")
     )
     with principal_scope(principal):
-        build_server(LOCAL_NAME, LOCAL_INSTRUCTIONS, service_factory=factory).run(transport="stdio")
+        build_server(
+            LOCAL_NAME,
+            LOCAL_INSTRUCTIONS,
+            service_factory=factory,
+            packs=PackRegistry(root / "packs"),
+        ).run(transport="stdio")
 
 
 if __name__ == "__main__":  # pragma: no cover

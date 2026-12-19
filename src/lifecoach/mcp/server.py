@@ -16,6 +16,7 @@ from lifecoach.auth.scopes import declared_scope, public_tool
 from lifecoach.mcp.guardrails import Guardrails
 from lifecoach.mcp.guidance import COACHING_FLOW
 from lifecoach.service import CoachService
+from lifecoach.skillpacks import PackRegistry
 
 DEFAULT_NAME = "lifecoach"
 DEFAULT_INSTRUCTIONS = COACHING_FLOW
@@ -85,6 +86,7 @@ def build_server(  # noqa: PLR0913 - one optional collaborator per concern
     auth: HttpAuth | None = None,
     guardrails: Guardrails | None = None,
     service_factory: Callable[[], CoachService] | None = None,
+    packs: PackRegistry | None = None,
 ) -> FastMCP:
     """Build a FastMCP server with the shared tool set.
 
@@ -102,6 +104,8 @@ def build_server(  # noqa: PLR0913 - one optional collaborator per concern
             ``None`` for neither.
         service_factory: Builds the coach service for the *current principal* on each call. When
             given, the goal tools are registered; without it the server only offers ``ping``.
+        packs: Skill packs served as public resources. Defaults to the built-in packs only; only
+            the single-user local server may add a user directory (it is process-wide).
 
     Returns:
         A server whose streamable-HTTP app answers at ``/mcp`` (see ``MCP_PATH``).
@@ -127,10 +131,12 @@ def build_server(  # noqa: PLR0913 - one optional collaborator per concern
         annotations=ToolAnnotations(readOnlyHint=True, idempotentHint=True, openWorldHint=False),
         guardrails=guardrails,
     )
+    from lifecoach.mcp.pack_resources import register_packs  # noqa: PLC0415
     from lifecoach.mcp.prompts import register_prompts  # noqa: PLC0415 (import cycle)
     from lifecoach.mcp.resources import register_guide, register_resources  # noqa: PLC0415
 
     register_guide(server)
+    register_packs(server, packs or PackRegistry())
     register_prompts(server)
     if service_factory is not None:
         from lifecoach.mcp.goal_tools import register_goal_tools  # noqa: PLC0415 (import cycle)

@@ -140,10 +140,12 @@ def test_lists_resources_templates_and_prompts(server: FastMCP) -> None:
         "lifecoach://domains",
         "lifecoach://goals",
         "lifecoach://guide/smart",
+        "lifecoach://packs",
     }
     assert {t.uriTemplate for t in templates.resourceTemplates} == {
         "lifecoach://goals/{goal_id}",
         "lifecoach://progress/{goal_id}",
+        "lifecoach://packs/{key}",
     }
     by_name = {p.name: p for p in prompts.prompts}
     assert set(by_name) == {"set_goal", "check_in", "weekly_review", "break_down_goal"}
