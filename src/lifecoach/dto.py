@@ -65,6 +65,12 @@ class GoalOut(_Out):
     source: SourceInfo
 
 
+class GoalListOut(_Out):
+    """Goals matching a listing, oldest first. An envelope so paging can be added later (T18)."""
+
+    items: tuple[GoalOut, ...]
+
+
 class ProgressOut(_Out):
     """Where one goal stands today."""
 
@@ -129,6 +135,7 @@ OUTPUT_MODELS: tuple[type[_Out], ...] = (
     SourceInfo,
     MilestoneOut,
     GoalOut,
+    GoalListOut,
     ProgressOut,
     CheckInOut,
     ReviewOut,

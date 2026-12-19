@@ -14,6 +14,7 @@ from mcp.types import ToolAnnotations
 
 from lifecoach.auth.scopes import declared_scope, public_tool
 from lifecoach.mcp.guardrails import Guardrails
+from lifecoach.service import CoachService
 
 DEFAULT_NAME = "lifecoach"
 DEFAULT_INSTRUCTIONS = "Life Coach: SMART goals, milestones, and accountability."
@@ -68,6 +69,7 @@ def build_server(  # noqa: PLR0913 - one optional collaborator per concern
     allowed_origins: list[str] | None = None,
     auth: HttpAuth | None = None,
     guardrails: Guardrails | None = None,
+    service_factory: Callable[[], CoachService] | None = None,
 ) -> FastMCP:
     """Build a FastMCP server with the shared tool set.
 
@@ -83,6 +85,8 @@ def build_server(  # noqa: PLR0913 - one optional collaborator per concern
             local/stdio server.
         guardrails: Per-user rate limit and metadata-only audit log for every tool call;
             ``None`` for neither.
+        service_factory: Builds the coach service for the *current principal* on each call. When
+            given, the goal tools are registered; without it the server only offers ``ping``.
 
     Returns:
         A server whose streamable-HTTP app answers at ``/mcp`` (see ``MCP_PATH``).
@@ -108,4 +112,8 @@ def build_server(  # noqa: PLR0913 - one optional collaborator per concern
         annotations=ToolAnnotations(readOnlyHint=True, idempotentHint=True, openWorldHint=False),
         guardrails=guardrails,
     )
+    if service_factory is not None:
+        from lifecoach.mcp.goal_tools import register_goal_tools  # noqa: PLC0415 (import cycle)
+
+        register_goal_tools(server, service_factory, guardrails)
     return server

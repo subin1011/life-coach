@@ -7,16 +7,26 @@ rename or reuse one, only add.
 
 | Code | Exception | Meaning | Raised today by |
 | --- | --- | --- | --- |
-| `GOAL_NOT_FORMATTED` | `GoalNotFormattedError` | Goal state is not `formatted` | `check_in` on a draft/archived goal (central gate: T25) |
-| `NOT_FOUND` | `NotFoundError` | Goal or domain missing, or not visible to the caller | `add_goal` (domain), `check_in` (goal), `weekly_review` (domain), `Repository.add_check_in` / `save_goal` (unknown goal) |
-| `VALIDATION_FAILED` | `ValidationFailedError` | Input is invalid, e.g. a goal that is not SMART; `issues` lists each problem | `add_goal` |
+| `GOAL_NOT_FORMATTED` | `GoalNotFormattedError` | Goal state is not `formatted` | `update_goal` and `check_in` on a draft goal (central gate: T25); an archived goal is `CONFLICT` |
+| `NOT_FOUND` | `NotFoundError` | Goal or domain missing, or not visible to the caller | `add_goal` (domain), `get_goal`/`update_goal`/`archive_goal`/`check_in` (goal), `weekly_review` (domain), `Repository.add_check_in` / `save_goal` (unknown goal) |
+| `VALIDATION_FAILED` | `ValidationFailedError` | Input is invalid, e.g. a goal that is not SMART; `issues` lists each problem | `add_goal`, `update_goal` |
 | `FORBIDDEN` | `ForbiddenError` | Authenticated but not allowed | `Principal.require_scope` (T09); every tool declares a scope via `@requires_scope` (T11, [IdP setup](IDP_SETUP.md)) |
 | `UNAUTHENTICATED` | `UnauthenticatedError` | No valid credentials | `current_principal()` with no principal (T09); missing/invalid bearer token on `/mcp` (HTTP 401, T10) |
 | `RATE_LIMITED` | `RateLimitedError` | Usage limit exceeded | Every tool call on `/mcp`: per-user sliding window, `LIFECOACH_RATE_LIMIT_CALLS` per `LIFECOACH_RATE_LIMIT_WINDOW_SECONDS` (T13); `retry_after_seconds` on the exception |
 | `STORE_NOT_CONFIGURED` | `StoreNotConfiguredError` | The requested store (e.g. cloud) has no backend configured | `StoreRegistry.get` for an unregistered kind (cloud until `postgres_factory` is registered) |
-| `CONFLICT` | `ConflictError` | Stale version or duplicate write | `Repository.save_goal`: stale `updated_at`, or an id that already exists (T08); idempotency keys follow in T18 |
+| `CONFLICT` | `ConflictError` | Stale version or duplicate write | `Repository.save_goal`: stale `updated_at`, or an id that already exists (T08); `update_goal`/`check_in` on an archived goal; idempotency keys follow in T18 |
 
 Reserved codes have no service path yet; a test proves each maps to its code and the wire shape.
+
+## MCP tool errors
+
+Goal tools (`create_goal`, `list_goals`, `get_goal`, `update_goal`, `archive_goal`, T14) report a
+failed use-case as an MCP tool error (`isError: true`) whose text contains the `ErrorOut` JSON, so a
+host can branch on `code`. Missing scope or token errors come from the scope guard (T11) and are
+plain messages naming the scope. `update_goal` on an archived goal is `CONFLICT`; archived goals are
+hidden from `list_goals`, reports and weekly reviews (and their check-ins from the streak). Unexpected
+server failures are logged and returned as a generic message, never driver or SQL text. With
+`LIFECOACH_MCP_AUTH_DISABLED=true` there is no user, so the HTTP server omits the goal tools.
 
 ## Untrusted text
 

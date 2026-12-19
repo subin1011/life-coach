@@ -98,7 +98,15 @@ def test_local_module_answers_initialize_and_tools_list_over_stdio() -> None:
     name, tools = asyncio.run(
         asyncio.wait_for(_stdio_roundtrip([sys.executable, "-m", "lifecoach.mcp.local"]), 60)
     )
-    assert (name, tools) == (local.LOCAL_NAME, ["ping"])
+    assert name == local.LOCAL_NAME
+    assert sorted(tools) == [
+        "archive_goal",
+        "create_goal",
+        "get_goal",
+        "list_goals",
+        "ping",
+        "update_goal",
+    ]
 
 
 def _settings(**overrides: Any) -> Settings:
@@ -165,3 +173,21 @@ def test_tool_handlers_see_the_active_principal() -> None:
 
     with principal_scope(local_principal("solo")):
         assert asyncio.run(call()) == "solo"
+
+
+def test_http_goal_tools_are_omitted_when_auth_is_disabled() -> None:
+    from lifecoach.api import app as app_module  # noqa: PLC0415
+
+    seen: list[bool] = []
+    real = app_module.build_server
+
+    def spy(*args: Any, **kwargs: Any) -> FastMCP:
+        seen.append(kwargs.get("service_factory") is not None)
+        return real(*args, **kwargs)
+
+    app_module.build_server = spy  # type: ignore[assignment]
+    try:
+        create_app(_settings())
+    finally:
+        app_module.build_server = real
+    assert seen == [False]

@@ -22,6 +22,14 @@ from lifecoach.models import (
 MAX_HORIZON_DAYS = 366
 
 
+def _measurable_issues(goal: Goal) -> list[str]:
+    if not (math.isfinite(goal.start_value) and math.isfinite(goal.target_value)):
+        return ["Measurable: start and target must be finite numbers."]
+    if goal.start_value == goal.target_value:
+        return ["Measurable: target must differ from the starting value."]
+    return []
+
+
 def validate_goal(goal: Goal, today: date) -> list[str]:
     """Return human-readable problems; an empty list means the goal is SMART."""
     issues: list[str] = []
@@ -29,8 +37,7 @@ def validate_goal(goal: Goal, today: date) -> list[str]:
         issues.append("Specific: give the goal a clear title.")
     if not goal.unit.strip():
         issues.append("Measurable: say what unit progress is measured in.")
-    if goal.start_value == goal.target_value:
-        issues.append("Measurable: target must differ from the starting value.")
+    issues.extend(_measurable_issues(goal))
     if goal.deadline <= goal.start_date:
         issues.append("Time-bound: deadline must be after the start date.")
     elif goal.deadline <= today:

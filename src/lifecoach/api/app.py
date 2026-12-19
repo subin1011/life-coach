@@ -17,10 +17,13 @@ from lifecoach.audit import AuditSink
 from lifecoach.auth.oauth import verifier_from_settings
 from lifecoach.auth.users import UserDirectory
 from lifecoach.db import get_session, make_engine, make_session_factory
+from lifecoach.domains import DomainRegistry
+from lifecoach.mcp.goal_tools import ServiceFactory, service_factory_for
 from lifecoach.mcp.guardrails import Guardrails
 from lifecoach.mcp.server import HttpAuth, build_server, unprotected_tools
 from lifecoach.ratelimit import SlidingWindowRateLimiter
 from lifecoach.settings import Settings, get_settings
+from lifecoach.storage import StoreKind, StoreRegistry, postgres_factory
 from lifecoach.storage.postgres import PostgresAuditSink, PostgresUserDirectory
 
 PROTECTED_RESOURCE_PATH = "/.well-known/oauth-protected-resource"
@@ -54,6 +57,8 @@ def create_app(
     if audit is None and auth is not None and token_verifier is None and users is None:
         audit = PostgresAuditSink(sessions())
     mcp_server = build_server(
+        # Goal tools need a user: without auth (local development) there is none, so omit them.
+        service_factory=_cloud_service_factory(sessions()) if auth else None,
         allowed_hosts=active.mcp_allowed_hosts,
         allowed_origins=active.mcp_allowed_origins,
         auth=auth,
@@ -92,6 +97,13 @@ def create_app(
         raise AuthNotConfiguredError(f"Tools declare no scope: {', '.join(unprotected)}.")
     app.mount("/", mcp_server.streamable_http_app())
     return app
+
+
+def _cloud_service_factory(sessions: sessionmaker[Session]) -> ServiceFactory:
+    """Goal tools of the remote server use the cloud store (connections open lazily)."""
+    registry = StoreRegistry()
+    registry.register(StoreKind.CLOUD, postgres_factory(sessions))
+    return service_factory_for(registry, StoreKind.CLOUD, DomainRegistry())
 
 
 def _auth_for(
