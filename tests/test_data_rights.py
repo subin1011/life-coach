@@ -61,13 +61,18 @@ def test_local_export_includes_drafts_and_check_ins(tmp_path: Path) -> None:
     assert data.drafts[0]["title"] == "Half a thought"
 
 
-def test_local_delete_removes_files_backups_and_the_folder(tmp_path: Path) -> None:
+def test_local_delete_removes_everything_but_the_empty_lock_file(tmp_path: Path) -> None:
     store = populate(tmp_path)
     assert list(user_dir(tmp_path).glob("*.bak.*"))
+    nested = user_dir(tmp_path) / "stray" / "deep"
+    nested.mkdir(parents=True)
+    (nested / "x.json").write_text("{}", encoding="utf-8")
+    (user_dir(tmp_path) / "dangling").symlink_to(tmp_path / "missing")
     report = store.delete_all_data()
     assert (report.goals, report.check_ins, report.drafts) == (1, 2, 1)
-    assert not user_dir(tmp_path).exists()
-    assert store.export_data().goals == ()  # usable again, recreates the folder lazily
+    assert [p.name for p in user_dir(tmp_path).iterdir()] == [".lock"]
+    assert store.export_data().goals == ()
+    assert store.delete_all_data().goals == 0
 
 
 def test_local_delete_leaves_other_users_and_shared_folders(tmp_path: Path) -> None:
@@ -84,20 +89,7 @@ def test_local_delete_erases_a_corrupt_store_too(tmp_path: Path) -> None:
     (user_dir(tmp_path) / "goals.json").write_text("{not json", encoding="utf-8")
     report = store.delete_all_data()
     assert (report.goals, report.check_ins, report.drafts) == (0, 0, 0)
-    assert not user_dir(tmp_path).exists()
-
-
-def test_local_delete_tolerates_a_folder_that_cannot_be_removed(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    store = populate(tmp_path)
-
-    def busy(self: Path) -> None:
-        raise OSError("directory not empty")
-
-    monkeypatch.setattr(Path, "rmdir", busy)
-    assert store.delete_all_data().goals == 1
-    assert not [p for p in user_dir(tmp_path).iterdir() if p.name != ".lock"]
+    assert [p.name for p in user_dir(tmp_path).iterdir()] == [".lock"]
 
 
 # -- service --------------------------------------------------------------------------------
@@ -275,6 +267,8 @@ def test_cli_export_to_stdout_and_to_an_owner_only_file(
     assert json.loads(capsys.readouterr().out)["format"] == "lifecoach.export.v1"
     target = tmp_path / "out" / "export.json"
     target.parent.mkdir()
+    target.write_text("old", encoding="utf-8")
+    target.chmod(0o644)
     assert cli.main(["export", "--out", str(target)], service) == 0
     assert f"Exported to {target}" in capsys.readouterr().out
     assert json.loads(target.read_text(encoding="utf-8"))["goals"][0]["title"] == "Edited"

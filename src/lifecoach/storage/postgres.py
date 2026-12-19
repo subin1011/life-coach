@@ -182,10 +182,18 @@ class PostgresUserDirectory:
 
 @contextmanager
 def user_transaction(
-    sessions: sessionmaker[Session], user_id: UUID, role: str = APP_ROLE
+    sessions: sessionmaker[Session],
+    user_id: UUID,
+    role: str = APP_ROLE,
+    snapshot: bool = False,
 ) -> Iterator[Session]:
-    """One transaction as the non-owner ``role`` with ``app.user_id`` set (both local to it)."""
+    """One transaction as the non-owner ``role`` with ``app.user_id`` set (both local to it).
+
+    ``snapshot`` runs it at REPEATABLE READ, so every read sees one snapshot.
+    """
     with sessions.begin() as session:
+        if snapshot:  # must precede the first query of the transaction
+            session.connection(execution_options={"isolation_level": "REPEATABLE READ"})
         session.execute(select(func.set_config("role", role, True)))
         session.execute(select(func.set_config("app.user_id", str(user_id), True)))
         yield session
@@ -274,8 +282,8 @@ class PostgresRepository(Repository):
         return page_of([_goal_from_row(row) for row in rows], query.limit)
 
     def export_data(self) -> DataExport:
-        """Goals and check-ins read in one transaction, so the two are mutually consistent."""
-        with self._transaction() as session:
+        """Goals and check-ins read in one REPEATABLE READ transaction: a single snapshot."""
+        with self._transaction(snapshot=True) as session:
             goals = session.execute(
                 select(GOALS).where(GOALS.c.user_id == self._user_id).order_by(GOALS.c.id)
             ).all()
@@ -298,7 +306,7 @@ class PostgresRepository(Repository):
         counts are read first, in the same transaction. The next sign-in provisions a new, empty
         user for the same identity-provider subject.
         """
-        with self._transaction() as session:
+        with self._transaction(snapshot=True) as session:
             goals = _count(session, GOALS, self._user_id)
             check_ins = _count(session, CHECK_INS, self._user_id)
             session.execute(delete(USERS).where(USERS.c.id == self._user_id))
@@ -393,15 +401,16 @@ class PostgresRepository(Repository):
         return [_check_in_from_row(row) for row in rows]
 
     @contextmanager
-    def _transaction(self) -> Iterator[Session]:
+    def _transaction(self, snapshot: bool = False) -> Iterator[Session]:
         """One transaction scoped to the user: non-owner role and ``app.user_id``, both local.
 
         A repository joined to a running transaction (see :meth:`run_idempotent`) reuses it.
+        ``snapshot`` runs the transaction at REPEATABLE READ so all its reads see one snapshot.
         """
         if self._bound_session is not None:
             yield self._bound_session
             return
-        with user_transaction(self._sessions, self._user_id, self._role) as session:
+        with user_transaction(self._sessions, self._user_id, self._role, snapshot) as session:
             yield session
 
     def _insert_goal(self, session: Session, goal_id: str, values: dict[str, object]) -> None:

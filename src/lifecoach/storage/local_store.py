@@ -28,7 +28,7 @@ import shutil
 import tempfile
 import threading
 from collections.abc import Callable, Iterator
-from contextlib import contextmanager, suppress
+from contextlib import contextmanager
 from dataclasses import replace
 from datetime import date, datetime
 from pathlib import Path
@@ -215,21 +215,22 @@ class LocalGoalStore(Repository):
         )
 
     def delete_all_data(self) -> DeletionReport:
-        """Remove every file in the user's folder, backups and leftovers included.
+        """Remove everything in the user's folder, backups and leftovers included.
 
         Counts come from the files; an unreadable (corrupt) file is still deleted, since erasure
-        must not depend on the data being valid, and counts as zero. The ``.lock`` file stays
-        until the lock is released and the empty folder is then removed.
+        must not depend on the data being valid, and counts as zero. Only the empty ``.lock`` file
+        (no content) stays: removing it while another process waits on it would let two writers
+        in at once.
         """
         with self._locked():
             report = self._count_for_report()
             for entry in self._dir.iterdir():
-                if entry.name != ".lock":
-                    entry.unlink()
-        # Best effort: a process that wrote in the gap just leaves its folder behind.
-        with suppress(OSError):
-            self._dir.joinpath(".lock").unlink(missing_ok=True)
-            self._dir.rmdir()
+                if entry.name == ".lock":
+                    continue
+                if entry.is_dir() and not entry.is_symlink():
+                    shutil.rmtree(entry)
+                else:
+                    entry.unlink(missing_ok=True)
         return report
 
     def _count_for_report(self) -> DeletionReport:

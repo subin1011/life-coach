@@ -111,9 +111,10 @@ def _cmd_export(args: argparse.Namespace, service: CoachService) -> None:
     if args.out is None:
         print(document)
         return
-    # Create with owner-only permissions from the start; never widen an existing file's mode.
+    # Owner-only from creation (and enforced again below for a file that already existed).
     fd = os.open(args.out, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
     with os.fdopen(fd, "w", encoding="utf-8") as handle:
+        os.fchmod(handle.fileno(), 0o600)  # also tightens a file that already existed
         handle.write(document + "\n")
     print(f"Exported to {args.out}")
 
