@@ -226,8 +226,8 @@ ids, cadence, channel and the plain template, never goal text.
   and moves to its next occurrence, so a lost response is not repeated; `list_reminders` shows
   `next_due_at` and `last_sent_at`. A claim lost to a concurrent caller is skipped, never doubled.
 - `create_reminder` has no idempotency key; the cap bounds a retried create.
-- `update_reminder`: sending `frequency` rebuilds the rule from the sent fields; otherwise sent
-  fields merge over it. A rule or timezone change reschedules and ends a snooze.
+- `update_reminder`: sending `frequency` (even the same one) rebuilds the rule from the sent fields; otherwise sent
+  fields merge over it. A rule or zone change reschedules and ends a snooze; a snooze only postpones.
 
 ## Observability and log redaction (T53)
 

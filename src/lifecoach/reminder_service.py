@@ -8,6 +8,7 @@ once: a response lost in transit is not repeated, and ``next_due_at`` says when 
 
 from __future__ import annotations
 
+import re
 from collections.abc import Callable
 from dataclasses import replace
 from datetime import datetime, time, timedelta
@@ -43,17 +44,13 @@ MAX_NUDGES: Final = 10
 DEFAULT_NUDGES: Final = 5
 MAX_SNOOZE_MINUTES: Final = 30 * 24 * 60
 _SCAN: Final = 100
-_HHMM_LENGTH: Final = 5
+_HHMM: Final = re.compile(r"(?:[01]\d|2[0-3]):[0-5]\d", re.ASCII)
 
 
 def _time_of_day(text: str) -> time:
-    try:
-        parsed = time.fromisoformat(text)
-    except ValueError:
-        parsed = None
-    if parsed is None or len(text) != _HHMM_LENGTH or parsed.second:
+    if not _HHMM.fullmatch(text):
         raise ValidationFailedError(["at must be a 24-hour HH:MM time, for example 09:00."])
-    return parsed
+    return time(int(text[:2]), int(text[3:]))
 
 
 def _describe(cadence: Cadence) -> str:
@@ -169,6 +166,8 @@ class ReminderService:
             )
         if enabled is not None and enabled != changed.enabled:
             changed = enable(changed, now) if enabled else disable(changed)
+        if changed == current:
+            return _item(current)  # nothing to change: do not bump the version token
         return _item(self._repo.save_reminder(changed))
 
     def _merged(  # noqa: PLR0913
@@ -183,13 +182,13 @@ class ReminderService:
         interval: int | None,
         timezone: str | None,
     ) -> Cadence:
-        fresh = frequency is not None and frequency is not old.frequency
+        fresh = frequency is not None
         zone = timezone or old.timezone
         return Cadence(
             frequency or old.frequency,
             _time_of_day(at) if at is not None else old.at,
             zone,
-            now.astimezone(load_timezone(zone)).date() if timezone else old.starts_on,
+            now.astimezone(load_timezone(zone)).date() if zone != old.timezone else old.starts_on,
             interval=interval if interval is not None else (1 if fresh else old.interval),
             weekdays=tuple(weekdays) if weekdays is not None else (() if fresh else old.weekdays),
             month_day=month_day if month_day is not None else (None if fresh else old.month_day),
@@ -203,7 +202,12 @@ class ReminderService:
             raise ValidationFailedError([f"minutes must be 1..{MAX_SNOOZE_MINUTES}."])
         current = self._get(reminder_id, expected_updated_at)
         now = self._clock()
-        postponed = snooze_reminder(current, now + timedelta(minutes=minutes), now)
+        target = now + timedelta(minutes=minutes)
+        if current.next_due_at is not None and target <= current.next_due_at:
+            raise ValidationFailedError(
+                ["A snooze must postpone the reminder, not bring it forward."]
+            )
+        postponed = snooze_reminder(current, target, now)
         return _item(self._repo.save_reminder(postponed))
 
     def delete(self, reminder_id: str) -> None:

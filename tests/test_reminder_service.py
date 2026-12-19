@@ -40,7 +40,9 @@ def test_create_with_an_explicit_zone_weekdays_and_interval_and_a_readable_descr
     assert monthly.cadence == "monthly on day 31 at 07:00"
 
 
-@pytest.mark.parametrize("bad", ["9:00", "25:00", "09:00:30", "nine", "09-00"])
+@pytest.mark.parametrize(
+    "bad", ["9:00", "25:00", "09:00:30", "nine", "09-00", "0900Z", "09.00", "T0900"]
+)
 def test_create_rejects_a_malformed_time(bad: str) -> None:
     with pytest.raises(ValidationFailedError, match="HH:MM"):
         make()[0].create(Frequency.DAILY, bad)
@@ -99,8 +101,8 @@ def test_update_frequency_rebuilds_the_rule_and_a_same_frequency_keeps_the_rest(
     made = service.create(Frequency.WEEKLY, "09:00", weekdays=(0,), interval=3)
     monthly = service.update(made.id, frequency=Frequency.MONTHLY, month_day=5)
     assert monthly.cadence == "monthly on day 5 at 09:00"
-    same = service.update(made.id, frequency=Frequency.MONTHLY)
-    assert same.cadence == "monthly on day 5 at 09:00"
+    with pytest.raises(ValidationFailedError):
+        service.update(made.id, frequency=Frequency.MONTHLY)  # rebuilt: month_day is missing
     daily = service.update(made.id, frequency=Frequency.DAILY)
     assert daily.cadence == "daily at 09:00"
     with pytest.raises(ValidationFailedError):
@@ -117,8 +119,8 @@ def test_update_enable_disable_and_snooze_are_cleared_by_a_cadence_change() -> N
     on = service.update(made.id, enabled=True)
     assert on.enabled
     assert on.next_due_at == made.next_due_at
-    snoozed = service.snooze(made.id, 90)
-    assert snoozed.snooze_until == clock[0] + timedelta(minutes=90)
+    snoozed = service.snooze(made.id, 60 * 24 * 2)
+    assert snoozed.snooze_until == clock[0] + timedelta(days=2)
     assert snoozed.next_due_at == snoozed.snooze_until
     assert service.update(made.id, at="09:30").snooze_until is None
     both = service.update(made.id, enabled=False, at="11:00")
@@ -235,3 +237,29 @@ def test_a_deleted_reminder_during_a_claim_is_skipped_but_the_others_are_served(
     repo.hook = delete_first
     result = service.due_nudges().items
     assert [n.reminder_id for n in result] == [second]
+
+
+def test_a_same_frequency_update_rebuilds_and_a_same_zone_keeps_the_anchor() -> None:
+    service, repo, _ = make()
+    made = service.create(Frequency.WEEKLY, "09:00", weekdays=(0, 2), interval=2)
+    anchor = repo.rows[made.id].cadence.starts_on
+    rebuilt = service.update(made.id, frequency=Frequency.WEEKLY, weekdays=(1,))
+    assert rebuilt.cadence == "weekly on weekdays 1 at 09:00"
+    clock_zone = service.update(made.id, timezone="Asia/Kolkata", message="x")
+    assert clock_zone.timezone == "Asia/Kolkata"
+    assert repo.rows[made.id].cadence.starts_on == anchor
+
+
+def test_an_empty_update_does_not_bump_the_version_token() -> None:
+    service, _, _ = make()
+    made = service.create(Frequency.DAILY, "09:00")
+    assert service.update(made.id).updated_at == made.updated_at
+    assert service.update(made.id, enabled=True, message=made.message).updated_at == made.updated_at
+
+
+def test_a_snooze_cannot_bring_a_reminder_forward() -> None:
+    service, _, _ = make()
+    made = service.create(Frequency.DAILY, "09:00")  # due in about 14 hours
+    with pytest.raises(ValidationFailedError, match="postpone"):
+        service.snooze(made.id, 5)
+    assert service.snooze(made.id, 60 * 24).snooze_until

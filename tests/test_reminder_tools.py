@@ -118,7 +118,7 @@ def test_the_full_flow_create_list_update_snooze_nudge_delete(
     )
     assert changed["message"] == "Go now"
     snoozed = data(
-        call(server, alice, "snooze_reminder", {"reminder_id": made["id"], "minutes": 30})
+        call(server, alice, "snooze_reminder", {"reminder_id": made["id"], "minutes": 60 * 24 * 2})
     )
     assert snoozed["snooze_until"]
     assert data(call(server, alice, "due_reminders", {"limit": 3}))["items"] == []
@@ -135,7 +135,8 @@ def test_errors_reach_the_client_with_a_stable_code(server: Any) -> None:
     weekly = call(server, alice, "create_reminder", {"frequency": "weekly", "at": "09:00"})
     assert error_code(weekly) == "VALIDATION_FAILED"
     bad_time = call(server, alice, "create_reminder", {"frequency": "daily", "at": "9am"})
-    assert error_code(bad_time) == "VALIDATION_FAILED"
+    assert bad_time.isError
+    assert "pattern" in bad_time.content[0].text
     too_many = call(server, alice, "due_reminders", {"limit": 99})
     assert too_many.isError
 

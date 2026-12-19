@@ -44,7 +44,11 @@ _DELETE = ToolAnnotations(
     readOnlyHint=False, destructiveHint=True, idempotentHint=True, openWorldHint=False
 )
 Message = Annotated[str, Field(max_length=MAX_MESSAGE_LENGTH)]
-Minute = Annotated[str, Field(description="24-hour HH:MM wall time, for example 09:00")]
+Minute = Annotated[
+    str,
+    Field(pattern=r"^([01][0-9]|2[0-3]):[0-5][0-9]$", description="24-hour HH:MM, e.g. 09:00"),
+]
+Weekdays = list[Annotated[int, Field(ge=0, le=6)]]
 
 
 def reminder_service_factory_for(
@@ -69,7 +73,7 @@ def register_reminder_tools(
         frequency: Frequency,
         at: Minute,
         *,
-        weekdays: list[int] | None = None,
+        weekdays: Weekdays | None = None,
         month_day: Annotated[int | None, Field(ge=1, le=31)] = None,
         interval: Annotated[int, Field(ge=1, le=52)] = 1,
         timezone: str | None = None,
@@ -112,7 +116,7 @@ def register_reminder_tools(
         enabled: bool | None = None,
         frequency: Frequency | None = None,
         at: Minute | None = None,
-        weekdays: list[int] | None = None,
+        weekdays: Weekdays | None = None,
         month_day: Annotated[int | None, Field(ge=1, le=31)] = None,
         interval: Annotated[int | None, Field(ge=1, le=52)] = None,
         timezone: str | None = None,
@@ -173,6 +177,6 @@ def register_reminder_tools(
     add_tool(server, create_reminder, annotations=_WRITE, guardrails=guardrails)
     add_tool(server, list_reminders, annotations=_READ, guardrails=guardrails)
     add_tool(server, update_reminder, annotations=_UPDATE, guardrails=guardrails)
-    add_tool(server, snooze_reminder, annotations=_UPDATE, guardrails=guardrails)
+    add_tool(server, snooze_reminder, annotations=_WRITE, guardrails=guardrails)
     add_tool(server, delete_reminder, annotations=_DELETE, guardrails=guardrails)
     add_tool(server, due_reminders, annotations=_WRITE, guardrails=guardrails)
