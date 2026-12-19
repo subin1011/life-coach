@@ -20,7 +20,7 @@ Reserved codes have no service path yet; a test proves each maps to its code and
 
 ## MCP tool errors
 
-Goal tools (`create_goal`, `list_goals`, `get_goal`, `update_goal`, `archive_goal`, T14) report a
+Goal tools (`create_goal`, `list_goals`, `get_goal`, `update_goal`, `archive_goal`, T14; `check_smart`, `plan_milestones`, T15) report a
 failed use-case as an MCP tool error (`isError: true`) whose text contains the `ErrorOut` JSON, so a
 host can branch on `code`. Missing scope or token errors come from the scope guard (T11) and are
 plain messages naming the scope. `update_goal` on an archived goal is `CONFLICT`; archived goals are

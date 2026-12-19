@@ -1,0 +1,47 @@
+{
+  "$defs": {
+    "MilestoneOut": {
+      "additionalProperties": false,
+      "description": "An intermediate target on the way to a goal.",
+      "properties": {
+        "on": {
+          "format": "date",
+          "title": "On",
+          "type": "string"
+        },
+        "value": {
+          "title": "Value",
+          "type": "number"
+        }
+      },
+      "required": [
+        "on",
+        "value"
+      ],
+      "title": "MilestoneOut",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "description": "A proposed even breakdown of a goal; the last milestone equals the target. Not stored.",
+  "properties": {
+    "goal_id": {
+      "title": "Goal Id",
+      "type": "string"
+    },
+    "milestones": {
+      "items": {
+        "$ref": "#/$defs/MilestoneOut"
+      },
+      "title": "Milestones",
+      "type": "array"
+    }
+  },
+  "required": [
+    "goal_id",
+    "milestones"
+  ],
+  "title": "MilestonePlanOut",
+  "type": "object",
+  "$id": "urn:lifecoach:schema:dto:MilestonePlanOut:v1"
+}

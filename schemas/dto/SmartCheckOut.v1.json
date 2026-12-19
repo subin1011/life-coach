@@ -1,0 +1,57 @@
+{
+  "$defs": {
+    "Dimension": {
+      "description": "The five SMART dimensions; values are stable wire codes.",
+      "enum": [
+        "specific",
+        "measurable",
+        "achievable",
+        "relevant",
+        "time_bound"
+      ],
+      "title": "Dimension",
+      "type": "string"
+    },
+    "SmartIssueOut": {
+      "additionalProperties": false,
+      "description": "One thing to fix to make a goal SMART, tagged with the dimension it belongs to.",
+      "properties": {
+        "dimension": {
+          "$ref": "#/$defs/Dimension"
+        },
+        "message": {
+          "title": "Message",
+          "type": "string"
+        }
+      },
+      "required": [
+        "dimension",
+        "message"
+      ],
+      "title": "SmartIssueOut",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "description": "Result of a SMART check: nothing is saved. ``issues`` is empty when ``is_smart``.",
+  "properties": {
+    "is_smart": {
+      "title": "Is Smart",
+      "type": "boolean"
+    },
+    "issues": {
+      "items": {
+        "$ref": "#/$defs/SmartIssueOut"
+      },
+      "title": "Issues",
+      "type": "array"
+    }
+  },
+  "required": [
+    "is_smart",
+    "issues"
+  ],
+  "title": "SmartCheckOut",
+  "type": "object",
+  "$id": "urn:lifecoach:schema:dto:SmartCheckOut:v1"
+}
