@@ -16,7 +16,7 @@ from lifecoach.localfile import (
     parse_goal_file,
     validate_draft_goal,
 )
-from lifecoach.models import Goal, GoalState
+from lifecoach.models import Goal, GoalState, ModelValidationError
 
 DRAFT_COMMITTED = Path(__file__).resolve().parents[1] / "schemas" / "goal.draft.v1.json"
 
@@ -228,3 +228,42 @@ def test_provenance_without_notes_serialises():
     document = DraftGoal(id="d3", provenance={"why": Provenance.USER}).to_dict()
     assert "notes" not in document
     assert document["provenance"] == {"why": "user"}
+
+
+@pytest.mark.parametrize(
+    "kwargs",
+    [
+        {"id": " "},
+        {"id": "d", "updated_at": datetime(2026, 1, 1)},
+        {"id": "d", "schema_version": 2},
+        {"id": "d", "origin_id": ""},
+        {"id": "d", "start_value": float("nan")},
+        {"id": "d", "target_value": float("inf")},
+        {"id": "d", "status": "active"},
+        {"id": "d", "source": "local"},
+    ],
+)
+def test_draft_cannot_be_built_unreadable(kwargs):
+    with pytest.raises(ModelValidationError):
+        DraftGoal(**kwargs)
+
+
+def test_draft_is_hashable():
+    assert len({DraftGoal(id="d", provenance={"why": Provenance.USER})}) == 1
+
+
+@pytest.mark.parametrize(
+    "document",
+    [
+        {"id": "d", "state": "draft", "provenance": None},
+        {"id": "d", "state": "draft", "notes": None, "title": None, "deadline": " "},
+        {"id": "d", "state": "draft", "title": 5},
+        {"id": "d", "state": "draft", "start_value": "1"},
+        {"id": "d", "state": "draft", "deadline": "2026-1-1"},
+        {"id": "d", "state": "draft", "provenance": {"title": "guess"}},
+        {"id": "d", "state": "draft", "unknown": 1},
+        {"id": "d", "state": "formatted"},
+    ],
+)
+def test_schema_and_validator_agree(document):
+    assert bool(schema_errors(document)) == bool(codes(document))

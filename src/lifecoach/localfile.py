@@ -11,6 +11,7 @@ writes, this module decides what a document means.
 
 from __future__ import annotations
 
+import math
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from datetime import date, datetime
@@ -32,7 +33,9 @@ from lifecoach.models import (
     GoalState,
     GoalStatus,
     ModelValidationError,
+    _aware,
     _enum,
+    _member,
     _optional_text,
     _schema_version,
     _timestamp,
@@ -115,7 +118,21 @@ class DraftGoal:
     origin_id: str | None = None
     updated_at: datetime | None = None
     notes: str | None = None
-    provenance: Mapping[str, Provenance] = field(default_factory=dict)
+    provenance: Mapping[str, Provenance] = field(default_factory=dict, hash=False)
+
+    def __post_init__(self) -> None:
+        """Reject values that would write a file this module itself cannot read back."""
+        if not isinstance(self.id, str) or not self.id.strip():
+            raise ModelValidationError("id", "must be a non-empty string")
+        _member(GoalStatus, "status", self.status)
+        _member(GoalSource, "source", self.source)
+        _aware("updated_at", self.updated_at)
+        _schema_version(self.schema_version)
+        _optional_text("origin_id", self.origin_id)
+        for name in ("start_value", "target_value"):
+            value = getattr(self, name)
+            if value is not None and not math.isfinite(value):
+                raise ModelValidationError(name, "must be a finite number")
 
     @property
     def state(self) -> GoalState:
@@ -123,7 +140,11 @@ class DraftGoal:
         return GoalState.DRAFT
 
     def to_dict(self) -> dict[str, Any]:
-        """Serialise to the ``draft.v1`` document; unanswered fields are omitted."""
+        """Serialise to the ``draft.v1`` document.
+
+        Unanswered content, ``notes`` and ``provenance`` are omitted; ``origin_id`` and
+        ``updated_at`` are always written (``null`` when unset), as in a formatted goal.
+        """
         raw: dict[str, Any] = {
             "id": self.id,
             "state": GoalState.DRAFT.value,
@@ -152,27 +173,24 @@ class DraftGoal:
         issues = validate_draft_goal(raw)
         if issues:
             raise ValidationFailedError([f"{i.pointer or '/'}: {i.message}" for i in issues])
-        try:
-            return cls(
-                id=raw["id"],
-                domain=_blank_to_none(raw.get("domain")),
-                title=_blank_to_none(raw.get("title")),
-                unit=_blank_to_none(raw.get("unit")),
-                start_value=_number_or_none(raw.get("start_value")),
-                target_value=_number_or_none(raw.get("target_value")),
-                start_date=_date_or_none(raw.get("start_date")),
-                deadline=_date_or_none(raw.get("deadline")),
-                why=_blank_to_none(raw.get("why")),
-                status=_enum(GoalStatus, "status", raw.get("status", "active")),
-                source=_enum(GoalSource, "source", raw.get("source", "local")),
-                schema_version=_schema_version(raw.get("schema_version", 1)),
-                origin_id=_optional_text("origin_id", raw.get("origin_id")),
-                updated_at=_timestamp("updated_at", _zulu(raw.get("updated_at"))),
-                notes=_blank_to_none(raw.get("notes")),
-                provenance={k: Provenance(v) for k, v in (raw.get("provenance") or {}).items()},
-            )
-        except ModelValidationError as error:  # pragma: no cover - validator already vetted these
-            raise ValidationFailedError([str(error)]) from None
+        return cls(
+            id=raw["id"],
+            domain=_blank_to_none(raw.get("domain")),
+            title=_blank_to_none(raw.get("title")),
+            unit=_blank_to_none(raw.get("unit")),
+            start_value=_number_or_none(raw.get("start_value")),
+            target_value=_number_or_none(raw.get("target_value")),
+            start_date=_date_or_none(raw.get("start_date")),
+            deadline=_date_or_none(raw.get("deadline")),
+            why=_blank_to_none(raw.get("why")),
+            status=_enum(GoalStatus, "status", raw.get("status", "active")),
+            source=_enum(GoalSource, "source", raw.get("source", "local")),
+            schema_version=_schema_version(raw.get("schema_version", 1)),
+            origin_id=_optional_text("origin_id", raw.get("origin_id")),
+            updated_at=_timestamp("updated_at", _zulu(raw.get("updated_at"))),
+            notes=_blank_to_none(raw.get("notes")),
+            provenance={k: Provenance(v) for k, v in (raw.get("provenance") or {}).items()},
+        )
 
 
 def _blank_to_none(value: str | None) -> str | None:
@@ -253,15 +271,12 @@ def parse_goal_file(raw: Any) -> Goal | DraftGoal:
     A document without ``state`` is a legacy file and is a formatted goal (ADR-0004). Raises
     :class:`ValidationFailedError` listing the problems when the document breaks its contract.
     """
-    state = raw.get("state", GoalState.FORMATTED.value) if isinstance(raw, Mapping) else None
-    if state == GoalState.DRAFT.value:
+    if isinstance(raw, Mapping) and raw.get("state") == GoalState.DRAFT.value:
         return DraftGoal.from_dict(raw)
     issues = validate_formatted_goal(raw)
-    if not issues and state in (GoalState.FORMATTED.value, GoalState.ARCHIVED.value):
-        return Goal.from_dict(raw)
-    if not issues:  # unreachable: an unknown state is already an INVALID_ENUM issue
-        raise ValidationFailedError(["/state: unknown state"])  # pragma: no cover
-    raise ValidationFailedError([f"{i.pointer or '/'}: {i.message}" for i in issues])
+    if issues:
+        raise ValidationFailedError([f"{i.pointer or '/'}: {i.message}" for i in issues])
+    return Goal.from_dict(raw)  # state is formatted, archived or absent: the enum check passed
 
 
 def dump_goal_file(goal: Goal | DraftGoal) -> dict[str, Any]:

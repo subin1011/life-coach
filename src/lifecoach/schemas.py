@@ -151,7 +151,7 @@ def draft_goal_json_schema() -> dict[str, Any]:
         properties[name] = _draft_field(name)
     properties["notes"] = {"type": ["string", "null"]}
     properties["provenance"] = {
-        "type": "object",
+        "type": ["object", "null"],
         "properties": {name: _choice(Provenance) for name in DRAFT_CONTENT_FIELDS},
         "additionalProperties": False,
     }

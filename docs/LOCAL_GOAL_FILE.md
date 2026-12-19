@@ -15,6 +15,10 @@ One JSON object per goal, UTF-8. The `state` field says which contract the docum
 | `archived` | `goal.v1.json` | A formatted goal that was retired. |
 | absent | `goal.v1.json` | Legacy file written before `state` existed; read as `formatted` (ADR-0004). |
 
+`validate_draft_goal` and `validate_formatted_goal` are the authority; the JSON Schemas are a
+structural mirror for external tools (JSON Schema treats `1.0` as an integer, the validator
+does not).
+
 `parse_goal_file(doc)` returns a `Goal` or a `DraftGoal`, or raises `ValidationFailedError` with
 one line per problem. `dump_goal_file(goal)` is the inverse. Neither touches the disk.
 

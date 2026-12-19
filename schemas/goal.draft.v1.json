@@ -102,7 +102,10 @@
       ]
     },
     "provenance": {
-      "type": "object",
+      "type": [
+        "object",
+        "null"
+      ],
       "properties": {
         "domain": {
           "enum": [
