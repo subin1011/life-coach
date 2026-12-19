@@ -283,6 +283,7 @@ def test_packs_are_public_resources_without_scopes_or_a_service(served: Any) -> 
 def test_default_server_serves_only_builtin_packs() -> None:
     keys = {item["key"] for item in read_json(build_server(), "lifecoach://packs")["packs"]}
     assert keys == {item.key for item in PackRegistry().all()}
+    assert "fitness" in keys
     assert "demo" not in keys
 
 
