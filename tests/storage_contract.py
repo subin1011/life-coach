@@ -17,6 +17,7 @@ from lifecoach.errors import ConflictError, NotFoundError
 from lifecoach.ids import new_ulid
 from lifecoach.models import CheckIn, Goal, GoalSource, GoalState, GoalStatus
 from lifecoach.storage import Repository
+from lifecoach.storage.base import Attempt, GoalQuery
 
 MakeRepo = Callable[..., Repository]
 FIXED = datetime(2026, 1, 1, 12, 0, tzinfo=timezone.utc)
@@ -167,3 +168,154 @@ class RepositoryContract:
         with pytest.raises(NotFoundError):
             bob.save_goal(replace(goal, title="Hijacked"))
         assert [g.title for g in alice.list_goals()] == ["Synthetic goal 1"]
+
+    # --- get_goal ---------------------------------------------------------------------------
+
+    def test_get_goal_returns_one_goal_or_none(self, make_repo: MakeRepo) -> None:
+        repo = make_repo("alice")
+        saved = repo.save_goal(make_goal(1))
+        repo.save_goal(make_goal(2))
+        assert repo.get_goal(saved.id) == saved
+        assert repo.get_goal("missing") is None
+
+    def test_get_goal_does_not_cross_users(self, make_repo: MakeRepo) -> None:
+        goal = make_repo("alice").save_goal(make_goal())
+        assert make_repo("bob").get_goal(goal.id) is None
+
+    # --- query_goals ------------------------------------------------------------------------
+
+    def test_query_pages_walk_every_goal_once_in_id_order(self, make_repo: MakeRepo) -> None:
+        repo = make_repo("alice")
+        ids = [repo.save_goal(make_goal(n)).id for n in (3, 1, 5, 2, 4)]  # saved out of order
+        seen: list[str] = []
+        after = None
+        while True:
+            page = repo.query_goals(GoalQuery(after=after, limit=2))
+            seen += [g.id for g in page.items]
+            if not page.more:
+                break
+            after = page.items[-1].id
+        assert seen == sorted(ids)
+
+    def test_the_last_page_is_not_flagged_as_having_more(self, make_repo: MakeRepo) -> None:
+        repo = make_repo("alice")
+        for n in (1, 2):
+            repo.save_goal(make_goal(n))
+        exact = repo.query_goals(GoalQuery(limit=2))
+        assert (len(exact.items), exact.more) == (2, False)
+        short = repo.query_goals(GoalQuery(limit=1))
+        assert (len(short.items), short.more) == (1, True)
+
+    def test_query_applies_filters_before_paging(self, make_repo: MakeRepo) -> None:
+        repo = make_repo("alice")
+        repo.save_goal(make_goal(1, domain="fitness"))
+        repo.save_goal(make_goal(2, status=GoalStatus.PAUSED))
+        repo.save_goal(make_goal(3, state=GoalState.ARCHIVED))
+        repo.save_goal(make_goal(4))
+        repo.save_goal(make_goal(5, domain="fitness", status=GoalStatus.PAUSED))
+
+        def titles(**kw: object) -> list[str]:
+            return [g.title[-1] for g in repo.query_goals(GoalQuery(limit=10, **kw)).items]  # type: ignore[arg-type]
+
+        assert titles() == ["1", "2", "4", "5"]
+        assert titles(include_archived=True) == ["1", "2", "3", "4", "5"]
+        assert titles(domain="fitness") == ["1", "5"]
+        assert titles(status=GoalStatus.PAUSED) == ["2", "5"]
+        assert titles(domain="fitness", status=GoalStatus.PAUSED) == ["5"]
+        page = repo.query_goals(GoalQuery(domain="fitness", limit=1))
+        assert ([g.title[-1] for g in page.items], page.more) == (["1"], True)
+
+    def test_query_orders_by_code_point_and_accepts_legacy_ids(self, make_repo: MakeRepo) -> None:
+        repo = make_repo("alice")
+        for goal_id in ("b", "B", "a1b2c3d4", "Z", "_"):
+            repo.save_goal(make_goal(id=goal_id))
+        page = repo.query_goals(GoalQuery(limit=10))
+        assert [g.id for g in page.items] == ["B", "Z", "_", "a1b2c3d4", "b"]
+        after = repo.query_goals(GoalQuery(after="Z", limit=10))
+        assert [g.id for g in after.items] == ["_", "a1b2c3d4", "b"]
+
+    def test_a_goal_inserted_between_pages_appears_if_it_sorts_after_the_cursor(
+        self, make_repo: MakeRepo
+    ) -> None:
+        repo = make_repo("alice")
+        for n in (1, 2, 4):
+            repo.save_goal(make_goal(n))
+        first = repo.query_goals(GoalQuery(limit=2))
+        repo.save_goal(make_goal(3))  # sorts after the cursor: shows up, no gap
+        repo.save_goal(make_goal(0))  # sorts before it: not revisited, nothing is repeated
+        rest = repo.query_goals(GoalQuery(after=first.items[-1].id, limit=10))
+        assert [g.title[-1] for g in first.items + rest.items] == ["1", "2", "3", "4"]
+
+    def test_query_is_scoped_to_the_user(self, make_repo: MakeRepo) -> None:
+        make_repo("alice").save_goal(make_goal())
+        assert make_repo("bob").query_goals(GoalQuery()).items == ()
+
+    # --- check-in idempotency_key -----------------------------------------------------------
+
+    def test_a_check_in_keeps_its_idempotency_key(self, make_repo: MakeRepo) -> None:
+        repo = make_repo("alice")
+        goal = repo.save_goal(make_goal())
+        repo.add_check_in(CheckIn(goal.id, date(2026, 1, 2), 1.0, "n", "key-1"))
+        repo.add_check_in(CheckIn(goal.id, date(2026, 1, 3), 2.0))
+        assert [c.idempotency_key for c in repo.list_check_ins(goal.id)] == ["key-1", None]
+
+    # --- run_idempotent ---------------------------------------------------------------------
+
+    def test_a_repeated_key_returns_the_first_response_and_runs_nothing(
+        self, make_repo: MakeRepo
+    ) -> None:
+        repo = make_repo("alice")
+        calls: list[Attempt] = []
+
+        def operation(unit: Repository, attempt: Attempt) -> dict[str, object]:
+            calls.append(attempt)
+            unit.save_goal(make_goal())
+            return {"n": len(calls), "nested": {"x": [1, 2.5, "t", None]}}
+
+        first = repo.run_idempotent("create_goal", "k1", "fp", operation, ref="reserved")
+        again = repo.run_idempotent("create_goal", "k1", "fp", operation, ref="other")
+        assert first == again == {"n": 1, "nested": {"x": [1, 2.5, "t", None]}}
+        assert calls == [Attempt(ref="reserved", resumed=False)]
+        assert len(repo.list_goals()) == 1
+
+    def test_the_operation_writes_through_the_unit_it_is_given(self, make_repo: MakeRepo) -> None:
+        repo = make_repo("alice")
+
+        def operation(unit: Repository, attempt: Attempt) -> dict[str, object]:
+            goal = unit.save_goal(make_goal())
+            unit.add_check_in(CheckIn(goal.id, date(2026, 1, 2), 1.0, "", "k1"))
+            return {"id": goal.id}
+
+        repo.run_idempotent("check_in", "k1", "fp", operation)
+        assert len(repo.list_goals()) == 1
+        assert len(repo.list_check_ins()) == 1
+
+    def test_the_same_key_with_another_fingerprint_is_a_conflict(self, make_repo: MakeRepo) -> None:
+        repo = make_repo("alice")
+        repo.run_idempotent("create_goal", "k1", "fp-a", lambda u, a: {"v": 1})
+        with pytest.raises(ConflictError, match="different arguments"):
+            repo.run_idempotent("create_goal", "k1", "fp-b", lambda u, a: {"v": 2})
+
+    def test_a_failed_operation_does_not_consume_the_key(self, make_repo: MakeRepo) -> None:
+        repo = make_repo("alice")
+
+        def failing(unit: Repository, attempt: Attempt) -> dict[str, object]:
+            raise NotFoundError("boom")
+
+        with pytest.raises(NotFoundError):
+            repo.run_idempotent("create_goal", "k1", "fp", failing)
+        retry = repo.run_idempotent("create_goal", "k1", "other-fp", lambda u, a: {"ok": True})
+        assert retry == {"ok": True}
+
+    def test_keys_are_scoped_per_tool_and_per_user(self, make_repo: MakeRepo) -> None:
+        alice, bob = make_repo("alice"), make_repo("bob")
+        assert alice.run_idempotent("create_goal", "k", "fp", lambda u, a: {"who": "alice"}) == {
+            "who": "alice"
+        }
+        assert alice.run_idempotent("check_in", "k", "fp", lambda u, a: {"who": "tool"}) == {
+            "who": "tool"
+        }
+        assert bob.run_idempotent("create_goal", "k", "other", lambda u, a: {"who": "bob"}) == {
+            "who": "bob"
+        }
+        assert alice.run_idempotent("create_goal", "k", "fp", lambda u, a: {}) == {"who": "alice"}

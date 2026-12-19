@@ -15,6 +15,7 @@ from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from dataclasses import replace
 from datetime import datetime
+from typing import Any
 from uuid import UUID
 
 from sqlalchemy import (
@@ -35,13 +36,24 @@ from sqlalchemy import (
     select,
     update,
 )
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.orm import Session, sessionmaker
 
 from lifecoach.audit import AuditEvent
 from lifecoach.errors import ConflictError, NotFoundError, ValidationFailedError
 from lifecoach.models import CheckIn, Goal, GoalSource, GoalState, GoalStatus
-from lifecoach.storage.base import Repository, check_version, next_version, utc_now
+from lifecoach.storage.base import (
+    Attempt,
+    GoalPage,
+    GoalQuery,
+    IdempotentOperation,
+    Repository,
+    check_version,
+    next_version,
+    page_of,
+    utc_now,
+)
 from lifecoach.storage.registry import RepositoryFactory, StoreOwner
 
 APP_ROLE = "lifecoach_app"
@@ -79,6 +91,18 @@ CHECK_INS = Table(
     Column("on_date", Date, nullable=False),
     Column("value", Double, nullable=False),
     Column("note", Text, nullable=False),
+    Column("idempotency_key", Text),
+)
+
+IDEMPOTENCY_KEYS = Table(
+    "idempotency_keys",
+    _metadata,
+    Column("user_id", Uuid, primary_key=True),
+    Column("tool", Text, primary_key=True),
+    Column("key", Text, primary_key=True),
+    Column("fingerprint", Text, nullable=False),
+    Column("response", JSONB, nullable=False),
+    Column("created_at", DateTime(timezone=True), nullable=False, server_default=func.now()),
 )
 
 
@@ -172,6 +196,7 @@ class PostgresRepository(Repository):
         self._user_id = user_id
         self._clock = clock
         self._role = role
+        self._bound_session: Session | None = None
 
     def save_goal(self, goal: Goal) -> Goal:
         """Create or update a goal under a row lock; see :meth:`Repository.save_goal`."""
@@ -204,6 +229,92 @@ class PostgresRepository(Repository):
             ).all()
         return [_goal_from_row(row) for row in rows]
 
+    def get_goal(self, goal_id: str) -> Goal | None:
+        """One goal by primary key (and owner), or ``None``."""
+        with self._transaction() as session:
+            row = session.execute(
+                select(GOALS).where(GOALS.c.id == goal_id, GOALS.c.user_id == self._user_id)
+            ).first()
+        return None if row is None else _goal_from_row(row)
+
+    def query_goals(self, query: GoalQuery) -> GoalPage:
+        """Keyset page: ``WHERE ... AND id > :after ORDER BY id COLLATE "C" LIMIT :limit + 1``.
+
+        ``"C"`` collation is code-point order, the same as the file store's Python sort, and is
+        served by ``goals_user_id_c_idx``.
+        """
+        order = GOALS.c.id.collate("C")
+        statement = select(GOALS).where(GOALS.c.user_id == self._user_id)
+        if not query.include_archived:
+            statement = statement.where(GOALS.c.state != GoalState.ARCHIVED.value)
+        if query.status is not None:
+            statement = statement.where(GOALS.c.status == query.status.value)
+        if query.domain is not None:
+            statement = statement.where(GOALS.c.domain_key == query.domain)
+        if query.after is not None:
+            statement = statement.where(order > query.after)
+        with self._transaction() as session:
+            rows = session.execute(statement.order_by(order).limit(query.limit + 1)).all()
+        return page_of([_goal_from_row(row) for row in rows], query.limit)
+
+    def run_idempotent(
+        self,
+        tool: str,
+        key: str,
+        fingerprint: str,
+        operation: IdempotentOperation,
+        ref: str | None = None,
+    ) -> dict[str, Any]:
+        """Claim the key and run ``operation`` in one transaction, then store the response.
+
+        ``INSERT ... ON CONFLICT DO NOTHING`` on ``(user_id, tool, key)`` makes one of two
+        concurrent callers wait for the other; the loser inserts nothing and returns the
+        winner's response. A failing operation rolls the claim back with its writes.
+        """
+        scope = (
+            IDEMPOTENCY_KEYS.c.user_id == self._user_id,
+            IDEMPOTENCY_KEYS.c.tool == tool,
+            IDEMPOTENCY_KEYS.c.key == key,
+        )
+        with self._transaction() as session:
+            claimed = session.execute(
+                pg_insert(IDEMPOTENCY_KEYS)
+                .values(
+                    user_id=self._user_id, tool=tool, key=key, fingerprint=fingerprint, response={}
+                )
+                .on_conflict_do_nothing(
+                    index_elements=[
+                        IDEMPOTENCY_KEYS.c.user_id,
+                        IDEMPOTENCY_KEYS.c.tool,
+                        IDEMPOTENCY_KEYS.c.key,
+                    ]
+                )
+                .returning(IDEMPOTENCY_KEYS.c.key)
+            ).first()
+            if claimed is None:
+                return self._winner_response(session, scope, fingerprint)
+            response = operation(self._within(session), Attempt(ref=ref))
+            session.execute(update(IDEMPOTENCY_KEYS).where(*scope).values(response=response))
+        return response
+
+    def _winner_response(
+        self, session: Session, scope: tuple[Any, ...], fingerprint: str
+    ) -> dict[str, Any]:
+        """The stored response of the call that claimed the key first."""
+        row = session.execute(
+            select(IDEMPOTENCY_KEYS.c.fingerprint, IDEMPOTENCY_KEYS.c.response).where(*scope)
+        ).one()
+        if row.fingerprint != fingerprint:
+            raise ConflictError("Idempotency key reused with different arguments.")
+        stored: dict[str, Any] = row.response
+        return stored
+
+    def _within(self, session: Session) -> PostgresRepository:
+        """A repository that joins ``session`` instead of opening its own transaction."""
+        joined = PostgresRepository(self._sessions, self._user_id, self._clock, self._role)
+        joined._bound_session = session  # noqa: SLF001
+        return joined
+
     def add_check_in(self, check_in: CheckIn) -> None:
         """Append a check-in to one of the user's goals."""
         with self._transaction() as session:
@@ -221,6 +332,7 @@ class PostgresRepository(Repository):
                     on_date=check_in.on,
                     value=check_in.value,
                     note=check_in.note,
+                    idempotency_key=check_in.idempotency_key,
                 )
             )
 
@@ -232,13 +344,25 @@ class PostgresRepository(Repository):
         with self._transaction() as session:
             rows = session.execute(query.order_by(CHECK_INS.c.on_date, CHECK_INS.c.id)).all()
         return [
-            CheckIn(goal_id=row.goal_id, on=row.on_date, value=row.value, note=row.note)
+            CheckIn(
+                goal_id=row.goal_id,
+                on=row.on_date,
+                value=row.value,
+                note=row.note,
+                idempotency_key=row.idempotency_key,
+            )
             for row in rows
         ]
 
     @contextmanager
     def _transaction(self) -> Iterator[Session]:
-        """One transaction scoped to the user: non-owner role and ``app.user_id``, both local."""
+        """One transaction scoped to the user: non-owner role and ``app.user_id``, both local.
+
+        A repository joined to a running transaction (see :meth:`run_idempotent`) reuses it.
+        """
+        if self._bound_session is not None:
+            yield self._bound_session
+            return
         with self._sessions.begin() as session:
             session.execute(select(func.set_config("role", self._role, True)))
             session.execute(select(func.set_config("app.user_id", str(self._user_id), True)))

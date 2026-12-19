@@ -73,6 +73,8 @@ CREATE TABLE goals (
 );
 CREATE INDEX goals_user_idx ON goals (user_id, status);
 CREATE INDEX goals_user_updated_idx ON goals (user_id, updated_at DESC, id DESC);
+-- Keyset paging (`id > :after ORDER BY id COLLATE "C"`): code-point order, whatever the collation.
+CREATE INDEX goals_user_id_c_idx ON goals (user_id, id COLLATE "C");
 
 CREATE TABLE check_ins (
     id       BIGSERIAL PRIMARY KEY,
@@ -81,6 +83,8 @@ CREATE TABLE check_ins (
     on_date  DATE NOT NULL,
     value    DOUBLE PRECISION NOT NULL,
     note     TEXT NOT NULL DEFAULT '',
+    -- Set when the check-in was recorded under an idempotency key (see idempotency_keys).
+    idempotency_key TEXT CONSTRAINT check_ins_idempotency_key_chk CHECK (idempotency_key <> ''),
     CONSTRAINT check_ins_goal_owner_fkey FOREIGN KEY (user_id, goal_id)
         REFERENCES goals (user_id, id) ON DELETE CASCADE
 );
@@ -120,6 +124,20 @@ CREATE TABLE audit_log (
 );
 CREATE INDEX audit_log_user_occurred_idx ON audit_log (user_id, occurred_at DESC, id DESC);
 
+-- One row per (user, tool, client-chosen key): the request fingerprint and the response returned,
+-- written in the same transaction as the operation it protects. Kept (not deleted) so a retry is
+-- answered; created_at allows a later purge. The app role cannot delete rows.
+CREATE TABLE idempotency_keys (
+    user_id     UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    tool        TEXT NOT NULL CONSTRAINT idempotency_keys_tool_chk CHECK (tool <> ''),
+    key         TEXT NOT NULL CONSTRAINT idempotency_keys_key_chk
+                CHECK (char_length(key) BETWEEN 1 AND 128),
+    fingerprint TEXT NOT NULL CONSTRAINT idempotency_keys_fingerprint_chk CHECK (fingerprint <> ''),
+    response    JSONB NOT NULL,
+    created_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
+    PRIMARY KEY (user_id, tool, key)
+);
+
 -- Row Level Security: enabled and forced on every user-owned table.
 ALTER TABLE users     ENABLE ROW LEVEL SECURITY;
 ALTER TABLE users     FORCE  ROW LEVEL SECURITY;
@@ -133,6 +151,8 @@ ALTER TABLE reminders ENABLE ROW LEVEL SECURITY;
 ALTER TABLE reminders FORCE  ROW LEVEL SECURITY;
 ALTER TABLE audit_log ENABLE ROW LEVEL SECURITY;
 ALTER TABLE audit_log FORCE  ROW LEVEL SECURITY;
+ALTER TABLE idempotency_keys ENABLE ROW LEVEL SECURITY;
+ALTER TABLE idempotency_keys FORCE  ROW LEVEL SECURITY;
 
 CREATE POLICY users_self ON users
     USING (id = app_user_id()) WITH CHECK (id = app_user_id());
@@ -154,6 +174,8 @@ CREATE POLICY goals_owner ON goals
     USING (user_id = app_user_id()) WITH CHECK (user_id = app_user_id());
 CREATE POLICY check_ins_owner ON check_ins
     USING (user_id = app_user_id()) WITH CHECK (user_id = app_user_id());
+CREATE POLICY idempotency_keys_owner ON idempotency_keys
+    USING (user_id = app_user_id()) WITH CHECK (user_id = app_user_id());
 CREATE POLICY reminders_owner ON reminders
     USING (user_id = app_user_id()) WITH CHECK (user_id = app_user_id());
 CREATE POLICY audit_log_select ON audit_log FOR SELECT USING (user_id = app_user_id());
@@ -164,4 +186,5 @@ GRANT USAGE ON SCHEMA public TO lifecoach_app;
 GRANT SELECT, INSERT, DELETE, UPDATE (email, timezone) ON users TO lifecoach_app;
 GRANT SELECT, INSERT, UPDATE, DELETE ON domains, goals, check_ins, reminders TO lifecoach_app;
 GRANT SELECT, INSERT ON audit_log TO lifecoach_app;
+GRANT SELECT, INSERT, UPDATE ON idempotency_keys TO lifecoach_app;
 GRANT USAGE ON SEQUENCE check_ins_id_seq, audit_log_id_seq TO lifecoach_app;

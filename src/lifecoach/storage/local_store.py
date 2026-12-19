@@ -5,6 +5,7 @@ Layout under ``<root>/users/<user_id>/`` (git-ignored user data, owner-only perm
 * ``goals.json``: a list of goal documents. A formatted or archived goal is a ``goal.v1``
   document; an unfinished goal is a ``draft.v1`` document (``docs/LOCAL_GOAL_FILE.md``).
 * ``checkins.json``: the check-ins.
+* ``idempotency.json``: one record per idempotency key (fingerprint, reserved ref, response).
 * ``<name>.bak.1`` .. ``<name>.bak.3``: the previous contents, newest first.
 * ``.lock``: held while a write is in progress.
 
@@ -35,6 +36,7 @@ from typing import Any, TypeVar
 from filelock import FileLock, Timeout
 
 from lifecoach.errors import (
+    CoachError,
     ConflictError,
     GoalNotFormattedError,
     NotFoundError,
@@ -43,9 +45,14 @@ from lifecoach.errors import (
 from lifecoach.localfile import DRAFT_CONTENT_FIELDS, DraftGoal, validate_draft_goal
 from lifecoach.models import CheckIn, Goal, GoalSource, GoalState
 from lifecoach.storage.base import (
+    Attempt,
+    GoalPage,
+    GoalQuery,
+    IdempotentOperation,
     Repository,
     check_version,
     next_version,
+    page_of,
     utc_now,
     validate_user_id,
 )
@@ -53,6 +60,7 @@ from lifecoach.storage.base import (
 LOCAL_USER_ID = "local"
 GOALS_FILE = "goals.json"
 CHECKINS_FILE = "checkins.json"
+IDEMPOTENCY_FILE = "idempotency.json"
 BACKUPS_KEPT = 3
 LOCK_TIMEOUT_SECONDS = 10.0
 
@@ -94,6 +102,53 @@ class LocalGoalStore(Repository):
         """All complete goals in insertion order; incomplete drafts are not included."""
         return [d for d in self._documents() if isinstance(d, Goal)]
 
+    def get_goal(self, goal_id: str) -> Goal | None:
+        """One complete goal by id, or ``None`` (a draft or a miss)."""
+        return next((g for g in self.list_goals() if g.id == goal_id), None)
+
+    def query_goals(self, query: GoalQuery) -> GoalPage:
+        """Filter, sort by id (the file is in insertion order) and cut one page."""
+        found = sorted((g for g in self.list_goals() if query.matches(g)), key=lambda g: g.id)
+        if query.after is not None:
+            found = [g for g in found if g.id > query.after]
+        return page_of(found, query.limit)
+
+    def run_idempotent(
+        self,
+        tool: str,
+        key: str,
+        fingerprint: str,
+        operation: IdempotentOperation,
+        ref: str | None = None,
+    ) -> dict[str, Any]:
+        """Reserve the key, run ``operation``, then store its response (in that order).
+
+        Each step is its own locked write; the operation runs outside the lock because it takes
+        it itself. A crash after the reservation leaves a record without a response; the next
+        call with the same key and fingerprint resumes with the reserved ``ref`` and
+        ``Attempt.resumed``. A failed operation (a :class:`CoachError`) releases the reservation.
+        Two racing calls with one key are only guarded within the reservation step.
+        """
+        record = self._key_record(tool, key)
+        if record is None:
+            record = {"tool": tool, "key": key, "fingerprint": fingerprint, "ref": ref}
+            self._save_key_record(record)
+            attempt = Attempt(ref=ref)
+        else:
+            if record["fingerprint"] != fingerprint:
+                raise ConflictError("Idempotency key reused with different arguments.")
+            if record.get("response") is not None:
+                stored: dict[str, Any] = record["response"]
+                return stored
+            attempt = Attempt(ref=record.get("ref"), resumed=True)
+        try:
+            response = operation(self, attempt)
+        except CoachError:
+            self._drop_key_record(tool, key)
+            raise
+        self._save_key_record({**record, "response": response})
+        return response
+
     def add_check_in(self, check_in: CheckIn) -> None:
         """Append a check-in.
 
@@ -116,6 +171,25 @@ class LocalGoalStore(Repository):
         if goal_id is not None:
             items = [c for c in items if c.goal_id == goal_id]
         return sorted(items, key=lambda c: c.on)
+
+    def _key_record(self, tool: str, key: str) -> dict[str, Any] | None:
+        return next((r for r in self._read_rows(IDEMPOTENCY_FILE) if _is_key(r, tool, key)), None)
+
+    def _drop_key_record(self, tool: str, key: str) -> None:
+        with self._locked():
+            rows = [r for r in self._read_rows(IDEMPOTENCY_FILE) if not _is_key(r, tool, key)]
+            self._write(IDEMPOTENCY_FILE, rows)
+
+    def _save_key_record(self, record: dict[str, Any]) -> None:
+        """Insert or replace the record for its ``(tool, key)``, keeping ``created_at``."""
+        stamped = {"created_at": self._clock().isoformat(), **record}
+        with self._locked():
+            rows = [
+                r
+                for r in self._read_rows(IDEMPOTENCY_FILE)
+                if not _is_key(r, stamped["tool"], stamped["key"])
+            ]
+            self._write(IDEMPOTENCY_FILE, [*rows, stamped])
 
     # -- drafts ----------------------------------------------------------------------------
 
@@ -267,3 +341,7 @@ def _is_complete(raw: dict[str, Any]) -> bool:
     if "notes" in raw or "provenance" in raw:
         return False
     return all(raw.get(name) is not None for name in DRAFT_CONTENT_FIELDS)
+
+
+def _is_key(row: dict[str, Any], tool: str, key: str) -> bool:
+    return bool(row["tool"] == tool and row["key"] == key)

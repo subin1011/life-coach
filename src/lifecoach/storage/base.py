@@ -4,10 +4,13 @@ from __future__ import annotations
 
 import re
 from abc import ABC, abstractmethod
+from collections.abc import Callable
+from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
+from typing import Any
 
 from lifecoach.errors import ConflictError, NotFoundError, ValidationFailedError
-from lifecoach.models import CheckIn, Goal
+from lifecoach.models import CheckIn, Goal, GoalState, GoalStatus
 
 _SAFE_USER_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]{0,127}")
 
@@ -57,6 +60,59 @@ def check_version(
         raise ConflictError(f"Goal '{goal_id}' was changed or already exists; reload and retry.")
 
 
+@dataclass(frozen=True)
+class GoalQuery:
+    """Filters and keyset position for :meth:`Repository.query_goals`.
+
+    ``after`` is the id of the last goal of the previous page (``None`` for the first page).
+    Archived goals are left out unless ``include_archived`` is true.
+    """
+
+    status: GoalStatus | None = None
+    domain: str | None = None
+    include_archived: bool = False
+    after: str | None = None
+    limit: int = 50
+
+    def matches(self, goal: Goal) -> bool:
+        """Whether ``goal`` passes the filters (the keyset position is applied separately)."""
+        return (
+            (self.include_archived or goal.state is not GoalState.ARCHIVED)
+            and self.status in (None, goal.status)
+            and self.domain in (None, goal.domain)
+        )
+
+
+@dataclass(frozen=True)
+class GoalPage:
+    """One page of goals in id order; ``more`` says whether a later page exists."""
+
+    items: tuple[Goal, ...]
+    more: bool
+
+
+def page_of(ordered: list[Goal], limit: int) -> GoalPage:
+    """Cut ``ordered`` (fetched with one extra row, ``limit + 1``) down to a page."""
+    return GoalPage(items=tuple(ordered[:limit]), more=len(ordered) > limit)
+
+
+@dataclass(frozen=True)
+class Attempt:
+    """Context for an idempotent operation.
+
+    ``ref`` is an id the caller reserved with the key (for example the id of the goal to create),
+    so a retry after a crash reuses it. ``resumed`` is true when an earlier attempt with this key
+    started but may not have finished (file store only): the operation must then check what it
+    already wrote before writing again.
+    """
+
+    ref: str | None = None
+    resumed: bool = False
+
+
+IdempotentOperation = Callable[["Repository", Attempt], dict[str, Any]]
+
+
 class Repository(ABC):
     """Persistence port, scoped to one user.
 
@@ -88,3 +144,35 @@ class Repository(ABC):
     @abstractmethod
     def list_check_ins(self, goal_id: str | None = None) -> list[CheckIn]:
         """Check-ins in chronological order, optionally for one goal."""
+
+    @abstractmethod
+    def get_goal(self, goal_id: str) -> Goal | None:
+        """One goal by id, or ``None`` when it does not exist for this user."""
+
+    @abstractmethod
+    def query_goals(self, query: GoalQuery) -> GoalPage:
+        """A page of goals matching ``query``, ordered by id (code-point order), after the cursor.
+
+        Filters are applied by the store, not after loading everything. Ids sort by creation time
+        for ULIDs, so a goal created between two page requests appears on a later page only when
+        its id sorts after the cursor; legacy ids that sort before it are not revisited.
+        """
+
+    @abstractmethod
+    def run_idempotent(
+        self,
+        tool: str,
+        key: str,
+        fingerprint: str,
+        operation: IdempotentOperation,
+        ref: str | None = None,
+    ) -> dict[str, Any]:
+        """Run ``operation`` at most once per ``(tool, key)`` and return its JSON response.
+
+        A repeat with the same ``fingerprint`` returns the stored response and writes nothing; a
+        different fingerprint raises :class:`ConflictError`. ``operation`` receives a repository
+        for the unit of work and an :class:`Attempt`. If it raises, the key is not consumed.
+        Stores differ in atomicity: PostgreSQL commits the operation's writes and the key
+        together; the file store reserves the key first, so a crash is retry-safe, but it is
+        single-process and unlocked.
+        """

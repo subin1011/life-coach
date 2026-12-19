@@ -21,6 +21,7 @@ from lifecoach.storage import (
     local_factory,
     verified_once,
 )
+from lifecoach.storage.base import Attempt, GoalPage, GoalQuery, page_of
 
 TODAY = date(2026, 1, 15)
 
@@ -37,6 +38,16 @@ class FakeRepository(Repository):
 
     def list_goals(self) -> list[Goal]:
         return list(self.goals.values())
+
+    def get_goal(self, goal_id: str) -> Goal | None:
+        return self.goals.get(goal_id)
+
+    def query_goals(self, query: GoalQuery) -> GoalPage:
+        found = sorted((g for g in self.goals.values() if query.matches(g)), key=lambda g: g.id)
+        return page_of([g for g in found if query.after is None or g.id > query.after], query.limit)
+
+    def run_idempotent(self, tool, key, fingerprint, operation, ref=None):
+        return operation(self, Attempt(ref))
 
     def add_check_in(self, check_in: CheckIn) -> None:
         self.check_ins.append(check_in)

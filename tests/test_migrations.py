@@ -1,4 +1,4 @@
-"""Migration 0002 against a real, throwaway PostgreSQL (skipped unless one is configured)."""
+"""Migrations 0002 and 0003 against a throwaway PostgreSQL (skipped unless one is configured)."""
 
 from __future__ import annotations
 
@@ -17,7 +17,15 @@ from pg_support import ADMIN_URL, ROOT, alembic, database_url, throwaway_databas
 
 pytestmark = pytest.mark.integration
 
-USER_TABLES = ("users", "domains", "goals", "check_ins", "reminders", "audit_log")
+USER_TABLES = (
+    "users",
+    "domains",
+    "goals",
+    "check_ins",
+    "reminders",
+    "audit_log",
+    "idempotency_keys",
+)
 A, B = uuid.uuid4(), uuid.uuid4()
 BASE = datetime(2026, 1, 1, tzinfo=timezone.utc)
 
@@ -117,12 +125,13 @@ def test_upgrade_downgrade_and_back_on_a_clean_database() -> None:
         alembic(name, "upgrade", "head")
 
 
-def test_downgrade_restores_the_baseline_schema() -> None:
-    with throwaway_database() as baseline, throwaway_database() as roundtrip:
-        alembic(baseline, "upgrade", "0001")
+@pytest.mark.parametrize(("revision", "steps"), [("0002", "-1"), ("0001", "-2")])
+def test_downgrade_restores_the_earlier_schema(revision: str, steps: str) -> None:
+    with throwaway_database() as earlier, throwaway_database() as roundtrip:
+        alembic(earlier, "upgrade", revision)
         alembic(roundtrip, "upgrade", "head")
-        alembic(roundtrip, "downgrade", "-1")
-        assert snapshot(roundtrip) == snapshot(baseline)
+        alembic(roundtrip, "downgrade", steps)
+        assert snapshot(roundtrip) == snapshot(earlier)
 
 
 def test_schema_sql_matches_the_migrated_schema(migrated: str) -> None:
@@ -164,7 +173,7 @@ def test_legacy_rows_survive_the_upgrade_and_a_downgrade() -> None:
             assert (email, tz) == ("a@example.test", "UTC")
             conn.execute("UPDATE users SET email = NULL")
             conn.commit()
-        alembic(name, "downgrade", "-1")
+        alembic(name, "downgrade", "0001")
         with connect(name) as conn:
             (email,) = conn.execute("SELECT email FROM users").fetchone() or ("",)
             assert email.endswith("@invalid.local")
@@ -416,3 +425,85 @@ def test_the_app_cannot_rewrite_its_identity_columns(db: psycopg.Connection[Any]
         for column in ("idp_subject", "id"):
             with pytest.raises(errors.InsufficientPrivilege), db.transaction():
                 db.execute(f"UPDATE users SET {column} = {column}")  # noqa: S608
+
+
+def test_idempotency_keys_are_owned_per_user_and_cannot_be_deleted(
+    db: psycopg.Connection[Any],
+) -> None:
+    alice, bob = add_user(db, "sub-alice"), add_user(db, "sub-bob")
+    insert = (
+        "INSERT INTO idempotency_keys (user_id, tool, key, fingerprint, response) "
+        "VALUES (%s, 'create_goal', 'k1', 'fp', '{}')"
+    )
+    with acting_as(db, alice):
+        db.execute(insert, (alice,))
+        assert (
+            db.execute(
+                "UPDATE idempotency_keys SET response = '{\"a\": 1}' WHERE key = 'k1'"
+            ).rowcount
+            == 1
+        )
+        with pytest.raises(errors.UniqueViolation), db.transaction():
+            db.execute(insert, (alice,))
+        with pytest.raises(errors.InsufficientPrivilege), db.transaction():
+            db.execute(insert, (bob,))
+        with pytest.raises(errors.InsufficientPrivilege), db.transaction():
+            db.execute("DELETE FROM idempotency_keys")
+    with acting_as(db, bob):
+        assert count(db, "SELECT 1 FROM idempotency_keys") == 0
+        db.execute(insert, (bob,))  # the same key is free for another user
+    with acting_as(db, None):
+        assert count(db, "SELECT 1 FROM idempotency_keys") == 0
+
+
+@pytest.mark.parametrize(
+    "statement",
+    [
+        "UPDATE idempotency_keys SET key = ''",
+        "UPDATE idempotency_keys SET key = repeat('k', 129)",
+        "UPDATE idempotency_keys SET tool = ''",
+        "UPDATE idempotency_keys SET fingerprint = ''",
+        "UPDATE check_ins SET idempotency_key = ''",
+    ],
+)
+def test_idempotency_check_constraints_reject_invalid_values(
+    db: psycopg.Connection[Any], statement: str
+) -> None:
+    user = add_user(db, "sub-alice")
+    add_goal(db, user, "g-alice")
+    db.execute(
+        "INSERT INTO check_ins (user_id, goal_id, on_date, value) VALUES (%s, 'g-alice', "
+        "'2026-01-02', 1)",
+        (user,),
+    )
+    db.execute(
+        "INSERT INTO idempotency_keys (user_id, tool, key, fingerprint, response) "
+        "VALUES (%s, 'create_goal', 'k1', 'fp', '{}')",
+        (user,),
+    )
+    with pytest.raises(errors.CheckViolation), db.transaction():
+        db.execute(statement)
+
+
+def test_deleting_a_user_deletes_their_idempotency_keys(db: psycopg.Connection[Any]) -> None:
+    user = add_user(db, "sub-alice")
+    db.execute(
+        "INSERT INTO idempotency_keys (user_id, tool, key, fingerprint, response) "
+        "VALUES (%s, 'create_goal', 'k1', 'fp', '{}')",
+        (user,),
+    )
+    db.execute("DELETE FROM users WHERE id = %s", (user,))
+    assert count(db, "SELECT 1 FROM idempotency_keys") == 0
+
+
+def test_the_code_point_goal_id_index_exists_and_orders_like_python(
+    db: psycopg.Connection[Any],
+) -> None:
+    user = add_user(db, "sub-alice")
+    for goal_id in ("b", "B", "_", "a1b2c3d4"):
+        add_goal(db, user, goal_id)
+    rows = db.execute(
+        'SELECT id FROM goals WHERE user_id = %s ORDER BY id COLLATE "C"', (user,)
+    ).fetchall()
+    assert [r[0] for r in rows] == sorted(["b", "B", "_", "a1b2c3d4"])
+    assert count(db, "SELECT 1 FROM pg_indexes WHERE indexname = 'goals_user_id_c_idx'") == 1

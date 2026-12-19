@@ -217,15 +217,19 @@ class CheckIn:
     on: date
     value: float
     note: str = ""
+    idempotency_key: str | None = None
 
     def to_dict(self) -> dict[str, Any]:
-        """Serialise to JSON-safe primitives."""
-        return {
+        """Serialise to JSON-safe primitives (the key is written only when there is one)."""
+        raw: dict[str, Any] = {
             "goal_id": self.goal_id,
             "on": self.on.isoformat(),
             "value": self.value,
             "note": self.note,
         }
+        if self.idempotency_key is not None:
+            raw["idempotency_key"] = self.idempotency_key
+        return raw
 
     @classmethod
     def from_dict(cls, raw: dict[str, Any]) -> CheckIn:
@@ -235,6 +239,7 @@ class CheckIn:
             on=date.fromisoformat(raw["on"]),
             value=float(raw["value"]),
             note=raw.get("note", ""),
+            idempotency_key=raw.get("idempotency_key"),
         )
 
 
