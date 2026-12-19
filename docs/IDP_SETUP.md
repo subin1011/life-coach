@@ -30,8 +30,8 @@ policy allows.
 | --- | --- |
 | `goals:read` | View goals, milestones and domains |
 | `goals:write` | Create, change and archive goals and milestones |
-| `progress:read` | View check-ins, progress and weekly reviews |
-| `progress:write` | Record check-ins and weekly reviews |
+| `progress:read` | View progress and weekly reviews (these include each goal's title and why, so it also reveals goal contents) |
+| `progress:write` | Record check-ins |
 | `reminders:manage` | View and change reminders |
 
 Life Coach reads scopes from the `scope` claim (space separated, RFC 9068) or `scp` (string or

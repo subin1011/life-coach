@@ -9,14 +9,18 @@ only reads, so it needs no write scope.
 
 from __future__ import annotations
 
+from typing import Annotated
+
 from mcp.server.fastmcp import FastMCP
 from mcp.types import ToolAnnotations
+from pydantic import Field
 
 from lifecoach.auth.scopes import PROGRESS_READ, PROGRESS_WRITE, requires_scope
 from lifecoach.dto import CheckInOut, ProgressOut, ReviewOut
 from lifecoach.mcp.goal_tools import ServiceFactory, report_errors
 from lifecoach.mcp.guardrails import Guardrails
 from lifecoach.mcp.server import add_tool
+from lifecoach.service import MAX_NOTE_LENGTH
 
 _READ = ToolAnnotations(readOnlyHint=True, idempotentHint=True, openWorldHint=False)
 _RECORD = ToolAnnotations(
@@ -31,14 +35,18 @@ def register_progress_tools(
 
     @requires_scope(PROGRESS_WRITE)
     @report_errors
-    def check_in(goal_id: str, value: float, note: str = "") -> CheckInOut:
+    def check_in(
+        goal_id: str,
+        value: float,
+        note: Annotated[str, Field(max_length=MAX_NOTE_LENGTH)] = "",
+    ) -> CheckInOut:
         """Record today's measured value for a goal, in the goal's own unit.
 
         value is where the user stands now (for example 62.5 kg), not the change since last time.
         When it reaches the target the goal is marked done; read it back with get_goal. Each call
-        adds a new entry, so do not repeat it to retry a call that succeeded. Fails with
-        VALIDATION_FAILED (value not finite, or note over 2000 characters), NOT_FOUND,
-        GOAL_NOT_FORMATTED for a draft, or CONFLICT for an archived goal.
+        adds a new entry (idempotency keys come with T18), so do not repeat a call that
+        succeeded. A paused goal accepts check-ins. The note is limited to 2000 characters.
+        Fails with NOT_FOUND, GOAL_NOT_FORMATTED for a draft, or CONFLICT for an archived goal.
         """
         return service_factory().check_in(goal_id, value, note)
 
@@ -58,7 +66,8 @@ def register_progress_tools(
     def weekly_review(domain: str | None = None) -> ReviewOut:
         """Everything for a weekly review: check-in streak, progress of each active goal, prompts.
 
-        Optionally limited to one life domain. Use the reports to say what moved, then ask the
+        Optionally limited to one life domain (reports and streak). The streak counts check-ins on
+        paused and done goals too. Use the reports to say what moved, then ask the
         user the prompts. Fails with NOT_FOUND for an unknown domain.
         """
         return service_factory().weekly_review(domain)

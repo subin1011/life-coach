@@ -191,8 +191,10 @@ class CoachService:
     def check_in(self, goal_id: str, value: float, note: str = "") -> CheckInOut:
         """Record progress; marks the goal done when the target is reached.
 
-        Raises :class:`NotFoundError` for an unknown goal and
-        :class:`GoalNotFormattedError` when the goal has not been formatted.
+        Raises :class:`NotFoundError` for an unknown goal,
+        :class:`GoalNotFormattedError` when the goal has not been formatted,
+        :class:`ConflictError` for an archived goal and :class:`ValidationFailedError` for a
+        non-finite value or an over-long note.
         """
         if not math.isfinite(value):
             raise ValidationFailedError([f"Check-in value must be a finite number, got {value}."])
@@ -237,12 +239,24 @@ class CoachService:
         ]
 
     def weekly_review(self, domain: str | None = None) -> ReviewOut:
-        """Streak + goal status + prompts, optionally for one domain."""
+        """Streak + goal status + prompts, optionally for one domain.
+
+        The streak counts check-ins on every goal that is not archived (paused and done goals
+        included) in the chosen domain; reports cover active goals only. With no domain and no
+        active goals the prompts of every domain are returned, so there is still something to ask.
+        """
         today = self._today()
         reports = [r for r in self.reports() if domain in (None, r.goal.domain)]
-        archived = {g.id for g in self._repo.list_goals() if g.state is GoalState.ARCHIVED}
-        dates = [c.on for c in self._repo.list_check_ins() if c.goal_id not in archived]
-        keys = [domain] if domain else sorted({r.goal.domain for r in reports})
+        counted = {
+            g.id
+            for g in self._repo.list_goals()
+            if g.state is not GoalState.ARCHIVED and domain in (None, g.domain)
+        }
+        dates = [c.on for c in self._repo.list_check_ins() if c.goal_id in counted]
+        if domain:
+            keys = [domain]
+        else:
+            keys = sorted({r.goal.domain for r in reports}) or [d.key for d in self._domains.all()]
         prompts = [p for key in keys for p in self._domain(key).review_prompts]
         return ReviewOut(
             streak_weeks=progress.streak_weeks(dates, today),
