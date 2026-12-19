@@ -13,6 +13,7 @@ one store is valid on the other.
 from __future__ import annotations
 
 import logging
+import os
 from collections.abc import Callable
 from dataclasses import replace
 from datetime import datetime
@@ -27,7 +28,7 @@ from lifecoach.errors import (
     ValidationFailedError,
 )
 from lifecoach.models import GoalState
-from lifecoach.reminders import Cadence, Reminder, ReminderChannel
+from lifecoach.reminders import Cadence, Reminder, ReminderChannel, validate_timezone
 from lifecoach.storage.base import next_version, utc_now, validate_user_id
 from lifecoach.storage.local_store import REMINDERS_FILE, LocalGoalStore
 from lifecoach.storage.registry import StoreOwner
@@ -36,6 +37,20 @@ from lifecoach.storage.reminders import ReminderRepository
 LOCAL_CHANNELS = frozenset({ReminderChannel.PULL, ReminderChannel.ICS})
 _MAX_LIMIT = 100
 _LOG = logging.getLogger(__name__)
+_LOCALTIME = Path("/etc/localtime")
+_ZONEINFO = "zoneinfo/"
+
+
+def system_timezone(env: str | None = None, localtime: Path = _LOCALTIME) -> str:
+    """This machine's IANA timezone: ``TZ`` if valid, else the ``/etc/localtime`` link, else UTC."""
+    candidates = [os.environ.get("TZ", "") if env is None else env]
+    candidates.append(str(localtime.resolve()).partition(_ZONEINFO)[2])
+    for name in candidates:
+        try:
+            return validate_timezone(name)
+        except ValidationFailedError:
+            continue
+    return "UTC"
 
 
 def _parse_id(reminder_id: str) -> str:
@@ -194,6 +209,10 @@ class LocalReminderStore(ReminderRepository):
                 raise NotFoundError(f"No reminder with id '{reminder_id}'")
             self._goals.write_file_rows(REMINDERS_FILE, kept)
 
+    def user_timezone(self) -> str:
+        """The machine's timezone (a local install has one user and no ``users`` row)."""
+        return system_timezone()
+
     def list_due(self, now: datetime, limit: int = 50) -> list[Reminder]:
         """Enabled reminders with ``next_due_at <= now``, earliest first (at most ``limit``)."""
         if now.utcoffset() is None:
@@ -228,4 +247,4 @@ def local_reminder_factory(root: Path) -> Callable[[StoreOwner], ReminderReposit
     return build
 
 
-__all__ = ["LOCAL_CHANNELS", "LocalReminderStore", "local_reminder_factory"]
+__all__ = ["LOCAL_CHANNELS", "LocalReminderStore", "local_reminder_factory", "system_timezone"]
