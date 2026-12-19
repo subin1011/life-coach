@@ -152,7 +152,7 @@ def register_goal_tools(
         return service_factory().archive_goal(goal_id)
 
     @requires_scope(GOALS_READ)
-    @_report_errors
+    @report_errors
     def check_smart(  # noqa: PLR0913, PLR0917 (flat tool arguments are the MCP input schema)
         domain: str,
         title: str,
@@ -172,7 +172,7 @@ def register_goal_tools(
         return service_factory().check_smart(spec)
 
     @requires_scope(GOALS_READ)
-    @_report_errors
+    @report_errors
     def plan_milestones(goal_id: str, count: int = MILESTONE_COUNT) -> MilestonePlanOut:
         """Propose evenly spaced milestones (dates and values) for an existing goal.
 
