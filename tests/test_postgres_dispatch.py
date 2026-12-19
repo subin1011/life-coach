@@ -149,11 +149,21 @@ def test_limit_is_validated_and_respected(sessions: sessionmaker[Session]) -> No
     assert len(dispatcher(sessions).claim_due([EMAIL], 2)) == 1
 
 
-def test_a_user_without_destination_is_still_claimed(sessions: sessionmaker[Session]) -> None:
-    add(sessions, "alice", email=None, webhook=None)
-    (claim,) = dispatcher(sessions).claim_due([EMAIL], 10)
-    assert claim.email is None
-    assert claim.webhook_url is None
+def test_an_occurrence_without_a_destination_is_left_unclaimed_until_one_is_set(
+    sessions: sessionmaker[Session],
+) -> None:
+    no_email = add(sessions, "alice", EMAIL, email=None)
+    no_hook = add(sessions, "bob", WEBHOOK, webhook=None)
+    good = add(sessions, "carol", EMAIL)
+    assert [c.reminder_id for c in dispatcher(sessions).claim_due([EMAIL, WEBHOOK], 1)] == [good]
+    assert row(sessions, no_email)["last_sent_at"] is None
+    assert row(sessions, no_hook)["last_sent_at"] is None
+    with sessions.begin() as session:
+        session.execute(
+            text("UPDATE users SET email = 'late@example.test' WHERE idp_subject = 'sub-alice'")
+        )
+    (claim,) = dispatcher(sessions).claim_due([EMAIL, WEBHOOK], 10)
+    assert (claim.reminder_id, claim.email) == (no_email, "late@example.test")
 
 
 def test_an_unreadable_cadence_is_disabled_not_claimed(

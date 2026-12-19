@@ -210,7 +210,8 @@ Only the `email` and `webhook` channels are pushed; `pull` and `ics` stay pull-s
   touch that user's reminder scheduling columns; this needs arbitrary SQL in the worker and is left as is.
   The worker refuses to start unless `verify_rls_enforced(sessions, "lifecoach_dispatcher")` passes.
 - **Destinations.** Email goes to `users.email`, webhooks to `users.webhook_url` (https only, CHECK
-  constraint; the app role may update it). A user without a destination is claimed and skipped.
+  constraint; the app role may update it). A reminder whose owner has no destination for its channel is not claimed (it fires, once, when
+  the owner sets one; missed occurrences are never replayed).
   Managing these from tools or the API is T32/T35.
 - **Adapters** (`ChannelAdapter.deliver(claim) -> DeliveryOutcome`; they return outcomes instead of
   raising). Email: stdlib SMTP with STARTTLS. Webhook: signed JSON (`X-LifeCoach-Timestamp`,

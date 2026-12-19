@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import signal
+import sys
 import threading
 
 from lifecoach.db.session import make_engine, make_session_factory
@@ -19,12 +20,13 @@ def deliver_reminders(once: bool, settings: Settings | None = None) -> int:
     try:
         worker = build_worker(active, make_session_factory(make_engine(active)))
     except (NothingToDeliverError, RlsNotEnforcedError) as error:
-        print(f"Error: {error}")
+        print(f"Error: {error}", file=sys.stderr)
         return 1
     if once:
         report = worker.run_once()
-        print(f"Claimed {report.claimed} reminder(s).")
-        return 0
+        detail = ", ".join(f"{o.value}={n}" for o, n in sorted(report.outcomes.items()))
+        print(f"Claimed {report.claimed} reminder(s)" + (f": {detail}." if detail else "."))
+        return 1 if report.failed else 0
     stop = threading.Event()
     signal.signal(signal.SIGTERM, lambda *_: stop.set())
     try:

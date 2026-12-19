@@ -12,7 +12,7 @@ from collections.abc import Callable, Collection
 from datetime import datetime
 from typing import Any
 
-from sqlalchemy import Column, Row, Table, Text, Uuid, func, select, update
+from sqlalchemy import Column, Row, Table, Text, Uuid, and_, func, or_, select, update
 from sqlalchemy.orm import Session, sessionmaker
 
 from lifecoach.errors import ValidationFailedError
@@ -70,6 +70,15 @@ class PostgresDispatchRepository(DispatchRepository):
                     REMINDERS.c.enabled,
                     REMINDERS.c.next_due_at <= now,
                     REMINDERS.c.channel.in_(names),
+                    # Without a destination nothing can be sent, so leave the occurrence unclaimed
+                    # (it fires once the owner sets one) instead of burning it.
+                    or_(
+                        and_(REMINDERS.c.channel == "email", DISPATCH_USERS.c.email.is_not(None)),
+                        and_(
+                            REMINDERS.c.channel == "webhook",
+                            DISPATCH_USERS.c.webhook_url.is_not(None),
+                        ),
+                    ),
                 )
                 .order_by(REMINDERS.c.next_due_at, REMINDERS.c.id)
                 .limit(limit)

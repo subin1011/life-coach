@@ -196,24 +196,61 @@ def test_a_valid_url_is_pinned_to_the_validated_address() -> None:
     pinned, host_header, server_name = pin_destination(
         "https://hooks.example.test/in?x=1", resolver(PUBLIC)
     )
-    assert pinned == f"https://{PUBLIC}:443/in?x=1"
+    assert pinned == [f"https://{PUBLIC}:443/in?x=1"]
     assert (host_header, server_name) == ("hooks.example.test", "hooks.example.test")
     pinned, host_header, _ = pin_destination("https://hooks.example.test:443/in", resolver(PUBLIC))
-    assert pinned == f"https://{PUBLIC}:443/in"
+    assert pinned == [f"https://{PUBLIC}:443/in"]
     assert host_header == "hooks.example.test"
     _, _, server_name = pin_destination("https://bücher.example/in", resolver(PUBLIC))
     assert server_name == "xn--bcher-kva.example"
     pinned, _, _ = pin_destination("https://hooks.example.test/in", resolver("2606:4700::1111"))
-    assert pinned == "https://[2606:4700::1111]:443/in"
+    assert pinned == ["https://[2606:4700::1111]:443/in"]
     pinned, host_header, server_name = pin_destination("https://[2606:4700::1111]/in", resolver())
-    assert pinned == "https://[2606:4700::1111]:443/in"
+    assert pinned == ["https://[2606:4700::1111]:443/in"]
     assert host_header == "[2606:4700::1111]"
     assert server_name == "2606:4700::1111"
 
 
+def test_addresses_are_ordered_ipv4_first_and_capped() -> None:
+    pinned, _, _ = pin_destination(
+        "https://hooks.example.test/in",
+        resolver("2606:4700::1111", "93.184.216.35", PUBLIC, "93.184.216.36", "93.184.216.37"),
+    )
+    assert pinned == [f"https://93.184.216.{n}:443/in" for n in (34, 35, 36, 37)]
+
+
+def test_webhook_falls_back_to_the_next_address_only_when_nothing_was_sent() -> None:
+    tried: list[str] = []
+
+    def handle(request: httpx.Request) -> httpx.Response:
+        tried.append(request.url.host)
+        if request.url.host == PUBLIC:
+            raise httpx.ConnectError("unreachable", request=request)
+        return httpx.Response(200)
+
+    adapter = WebhookAdapter(
+        "s" * 32,
+        resolver=resolver("93.184.216.35", PUBLIC),
+        transport=httpx.MockTransport(handle),
+    )
+    assert adapter.deliver(claim()) is DeliveryOutcome.SENT
+    assert tried == [PUBLIC, "93.184.216.35"]
+
+    def timeout(request: httpx.Request) -> httpx.Response:
+        tried.append("read")
+        raise httpx.ReadTimeout("slow", request=request)
+
+    tried.clear()
+    slow = WebhookAdapter(
+        "s" * 32, resolver=resolver(PUBLIC, "93.184.216.35"), transport=httpx.MockTransport(timeout)
+    )
+    assert slow.deliver(claim()) is DeliveryOutcome.FAILED
+    assert tried == ["read"]  # it may have been delivered: never send twice
+
+
 def test_a_nat64_address_with_a_public_ipv4_is_allowed() -> None:
     pinned, _, _ = pin_destination("https://hooks.example.test/in", resolver("64:ff9b::5db8:d822"))
-    assert pinned == "https://[64:ff9b::5db8:d822]:443/in"
+    assert pinned == ["https://[64:ff9b::5db8:d822]:443/in"]
 
 
 def test_system_resolver(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -324,6 +361,16 @@ def test_worker_routes_each_claim_to_its_channel_and_counts_outcomes() -> None:
     assert report.count(DeliveryOutcome.FAILED) == 0
 
 
+def test_stopping_mid_batch_sends_nothing_further() -> None:
+    adapter = FakeAdapter(ReminderChannel.EMAIL, DeliveryOutcome.SENT)
+    stop = threading.Event()
+    stop.set()
+    repository = FakeRepository([[claim(reminder_id="a")]])
+    report = DeliveryWorker(repository, [adapter]).run_once(stop)
+    assert adapter.delivered == []
+    assert report.failed == 1
+
+
 def test_a_crashing_adapter_does_not_stop_the_batch() -> None:
     crashing = FakeAdapter(ReminderChannel.EMAIL, RuntimeError("bug"))
     repository = FakeRepository([[claim(reminder_id="a"), claim(reminder_id="b")]])
@@ -382,9 +429,15 @@ def test_adapters_follow_the_configuration() -> None:
     assert [a.channel for a in only_hook] == [ReminderChannel.WEBHOOK]
 
 
-def test_smtp_host_needs_a_sender_and_the_secret_is_long_enough() -> None:
+def test_smtp_settings_must_be_complete_and_safe() -> None:
     with pytest.raises(ValueError, match="mail_from"):
         settings(smtp_host="mail.example.test")
+    with pytest.raises(ValueError, match="mail_from"):
+        settings(mail_from="c@example.test")
+    with pytest.raises(ValueError, match="smtp_password"):
+        settings(smtp_username="me")
+    with pytest.raises(ValueError, match="STARTTLS"):
+        settings(smtp_username="me", smtp_password="pw", smtp_starttls=False)
     with pytest.raises(ValueError, match="webhook_signing_secret"):
         settings(webhook_signing_secret="short")
     assert "k" * 16 not in repr(settings(webhook_signing_secret="k" * 16))
@@ -422,8 +475,14 @@ class StubWorker:
         self.interval: float | None = None
         self.interrupt = False
 
+    failed = 0
+
     def run_once(self) -> object:
-        return type("Report", (), {"claimed": 3})()
+        return type(
+            "Report",
+            (),
+            {"claimed": 3, "failed": self.failed, "outcomes": {DeliveryOutcome.SENT: 3}},
+        )()
 
     def run_forever(self, interval: float, stop: threading.Event) -> None:
         self.interval = interval
@@ -446,7 +505,10 @@ def test_deliver_reminders_once_and_forever(
 ) -> None:
     config = settings(delivery_interval_seconds=7)
     assert run_module.deliver_reminders(once=True, settings=config) == 0
-    assert "Claimed 3" in capsys.readouterr().out
+    assert "Claimed 3 reminder(s): sent=3." in capsys.readouterr().out
+    stub.failed = 1
+    assert run_module.deliver_reminders(once=True, settings=config) == 1  # cron can see failures
+    stub.failed = 0
     assert run_module.deliver_reminders(once=False, settings=config) == 0
     assert stub.interval == 7
     stub.interrupt = True
@@ -459,7 +521,7 @@ def test_deliver_reminders_reports_configuration_errors(
     monkeypatch.setattr(run_module, "make_engine", lambda s: object())
     monkeypatch.setattr(run_module, "make_session_factory", lambda e: object())
     assert run_module.deliver_reminders(once=True, settings=settings()) == 1
-    assert "LIFECOACH_SMTP_HOST" in capsys.readouterr().out
+    assert "LIFECOACH_SMTP_HOST" in capsys.readouterr().err
 
 
 def test_the_default_settings_are_used_when_none_are_given(

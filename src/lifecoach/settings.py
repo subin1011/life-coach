@@ -131,8 +131,12 @@ class Settings(BaseSettings):
             raise ValueError("mcp_auth_disabled cannot be combined with OAuth settings.")
         if self.mcp_auth_disabled and self.env is not Environment.LOCAL:
             raise ValueError("mcp_auth_disabled is only allowed in the local environment.")
-        if self.smtp_host and not self.mail_from:
-            raise ValueError("smtp_host needs mail_from.")
+        if bool(self.smtp_host) != bool(self.mail_from):
+            raise ValueError("smtp_host and mail_from must be set together.")
+        if bool(self.smtp_username) != bool(self.smtp_password):
+            raise ValueError("smtp_username and smtp_password must be set together.")
+        if self.smtp_username and not self.smtp_starttls:
+            raise ValueError("SMTP credentials are only sent over STARTTLS.")
         return self
 
     @property

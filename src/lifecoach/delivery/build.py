@@ -55,6 +55,9 @@ def build_worker(settings: Settings, sessions: sessionmaker[Session]) -> Deliver
             "LIFECOACH_WEBHOOK_SIGNING_SECRET."
         )
     verify_rls_enforced(sessions, DISPATCHER_ROLE)
+    logging.getLogger(__name__).info(
+        "Delivering channels: %s.", ", ".join(sorted(a.channel.value for a in adapters))
+    )
     return DeliveryWorker(
         PostgresDispatchRepository(sessions), adapters, settings.delivery_batch_size
     )

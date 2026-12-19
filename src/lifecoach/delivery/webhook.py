@@ -41,8 +41,15 @@ def system_resolver(host: str, port: int) -> list[str]:
     return sorted({str(info[4][0]) for info in infos})
 
 
-def pin_destination(url: str, resolve: Resolver) -> tuple[str, str, str]:
-    """Validate ``url``; return ``(pinned_url, host_header, tls_server_name)``."""
+MAX_ADDRESSES = 4
+
+
+def pin_destination(url: str, resolve: Resolver) -> tuple[list[str], str, str]:
+    """Validate ``url``; return ``(pinned_urls, host_header, tls_server_name)``.
+
+    One pinned URL per validated address (IPv4 first, at most four), so a dead address can fall
+    back to the next.
+    """
     parts = urlsplit(url)
     try:
         port = parts.port if parts.port is not None else HTTPS_PORT
@@ -61,9 +68,10 @@ def pin_destination(url: str, resolve: Resolver) -> tuple[str, str, str]:
         raise UnsafeDestinationError("host does not resolve")
     if not all(_is_public(address) for address in addresses):
         raise UnsafeDestinationError("host resolves to a non-public address")
-    target = addresses[0]
-    netloc = f"[{target}]" if ":" in target else target
-    pinned = parts._replace(netloc=f"{netloc}:{port}").geturl()
+    ordered = sorted(addresses, key=lambda address: (":" in address, address))[:MAX_ADDRESSES]
+    pinned = [
+        parts._replace(netloc=f"{f'[{a}]' if ':' in a else a}:{port}").geturl() for a in ordered
+    ]
     hostport = f"[{host}]" if ":" in host else host
     return pinned, hostport, host
 
@@ -132,6 +140,25 @@ class WebhookAdapter:
         self._resolve = resolver
         self._transport = transport
 
+    def _post(self, url: str, body: bytes, headers: dict[str, str], server_name: str) -> int:
+        with (
+            httpx.Client(
+                transport=self._transport,
+                timeout=self._timeout,
+                follow_redirects=False,
+                trust_env=False,
+            ) as client,
+            # Streamed and never read: a hostile endpoint cannot make us buffer its answer.
+            client.stream(
+                "POST",
+                url,
+                content=body,
+                headers=headers,
+                extensions={"sni_hostname": server_name},
+            ) as response,
+        ):
+            return response.status_code
+
     def deliver(self, claim: Claim) -> DeliveryOutcome:
         """Send the signed payload; any non-2xx or transport error is ``FAILED``, never raised."""
         if not claim.webhook_url:
@@ -150,29 +177,24 @@ class WebhookAdapter:
             "X-LifeCoach-Timestamp": timestamp,
             "X-LifeCoach-Signature": sign(self._secret, timestamp, body),
         }
-        try:
-            with (
-                httpx.Client(
-                    transport=self._transport,
-                    timeout=self._timeout,
-                    follow_redirects=False,
-                    trust_env=False,
-                ) as client,
-                # Streamed and never read: a hostile endpoint cannot make us buffer its answer.
-                client.stream(
-                    "POST",
-                    pinned,
-                    content=body,
-                    headers=headers,
-                    extensions={"sni_hostname": server_name},
-                ) as response,
-            ):
-                status, success = response.status_code, response.is_success
-        except httpx.HTTPError as error:
+        status = None
+        for target in pinned:
+            try:
+                status = self._post(target, body, headers, server_name)
+            except (httpx.ConnectError, httpx.ConnectTimeout):
+                continue  # nothing was sent: try the next validated address
+            except httpx.HTTPError as error:
+                _LOG.warning(
+                    "Webhook for reminder %s failed: %s.", claim.reminder_id, type(error).__name__
+                )
+                return DeliveryOutcome.FAILED
+            break
+        if status is None:
             _LOG.warning(
-                "Webhook for reminder %s failed: %s.", claim.reminder_id, type(error).__name__
+                "Webhook for reminder %s: no address accepted a connection.", claim.reminder_id
             )
             return DeliveryOutcome.FAILED
+        success = 200 <= status < 300  # noqa: PLR2004
         if not success:
             _LOG.warning("Webhook for reminder %s answered %s.", claim.reminder_id, status)
             return DeliveryOutcome.FAILED
