@@ -1,8 +1,10 @@
 """MCP progress tools: check in, see progress, run the weekly review (T16).
 
 Same shape as the goal tools: thin adapters over :class:`CoachService`, each declaring its scope
-and returning a typed DTO. Reading needs ``progress:read``; recording a check-in needs
-``progress:write``. The weekly review only reads, so it needs no write scope.
+and returning a typed DTO. Progress and review results embed the goal itself, so ``progress:read``
+also reveals goal contents (deliberate: a client that may read progress may read what it measures).
+Reading needs ``progress:read``; recording a check-in needs ``progress:write``. The weekly review
+only reads, so it needs no write scope.
 """
 
 from __future__ import annotations
@@ -46,7 +48,8 @@ def register_progress_tools(
         """Where one goal stands today: latest value, percent complete, pace and next milestone.
 
         pace compares the latest value with a straight line from start to deadline. Works for
-        active, paused and done goals. Fails with NOT_FOUND, or CONFLICT for an archived goal.
+        active, paused and done goals. Fails with NOT_FOUND, GOAL_NOT_FORMATTED for a draft, or
+        CONFLICT for an archived goal.
         """
         return service_factory().progress(goal_id)
 

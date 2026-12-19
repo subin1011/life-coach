@@ -216,12 +216,16 @@ class CoachService:
     def progress(self, goal_id: str) -> ProgressOut:
         """Where one goal stands today (any status: active, paused or done).
 
-        Raises :class:`NotFoundError` for an unknown goal and :class:`ConflictError` for an
-        archived one, which is hidden from reports.
+        Raises :class:`NotFoundError` for an unknown goal, :class:`ConflictError` for an
+        archived one (hidden from reports) and :class:`GoalNotFormattedError` for a draft.
         """
         goal = self._find(goal_id)
         if goal.state is GoalState.ARCHIVED:
             raise ConflictError(f"Goal '{goal_id}' is archived and has no progress report.")
+        if goal.state is not GoalState.FORMATTED:
+            raise GoalNotFormattedError(
+                f"Goal '{goal_id}' is {goal.state.value}, not formatted; format it first."
+            )
         return self._report(goal)
 
     def reports(self) -> list[ProgressOut]:

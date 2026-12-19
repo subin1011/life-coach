@@ -7,9 +7,9 @@ rename or reuse one, only add.
 
 | Code | Exception | Meaning | Raised today by |
 | --- | --- | --- | --- |
-| `GOAL_NOT_FORMATTED` | `GoalNotFormattedError` | Goal state is not `formatted` | `update_goal` and `check_in` on a draft goal (central gate: T25); an archived goal is `CONFLICT` |
+| `GOAL_NOT_FORMATTED` | `GoalNotFormattedError` | Goal state is not `formatted` | `update_goal`, `check_in` and `get_progress` on a draft goal (central gate: T25); an archived goal is `CONFLICT` |
 | `NOT_FOUND` | `NotFoundError` | Goal or domain missing, or not visible to the caller | `add_goal` (domain), `get_goal`/`update_goal`/`archive_goal`/`check_in`/`get_progress` (goal), `weekly_review` (domain), `Repository.add_check_in` / `save_goal` (unknown goal) |
-| `VALIDATION_FAILED` | `ValidationFailedError` | Input is invalid, e.g. a goal that is not SMART; `issues` lists each problem | `add_goal`, `update_goal` |
+| `VALIDATION_FAILED` | `ValidationFailedError` | Input is invalid, e.g. a goal that is not SMART; `issues` lists each problem | `add_goal`, `update_goal`, `check_in` (non-finite value, note over 2000 characters) |
 | `FORBIDDEN` | `ForbiddenError` | Authenticated but not allowed | `Principal.require_scope` (T09); every tool declares a scope via `@requires_scope` (T11, [IdP setup](IDP_SETUP.md)) |
 | `UNAUTHENTICATED` | `UnauthenticatedError` | No valid credentials | `current_principal()` with no principal (T09); missing/invalid bearer token on `/mcp` (HTTP 401, T10) |
 | `RATE_LIMITED` | `RateLimitedError` | Usage limit exceeded | Every tool call on `/mcp`: per-user sliding window, `LIFECOACH_RATE_LIMIT_CALLS` per `LIFECOACH_RATE_LIMIT_WINDOW_SECONDS` (T13); `retry_after_seconds` on the exception |

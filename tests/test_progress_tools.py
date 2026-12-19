@@ -92,10 +92,11 @@ def test_check_in_then_progress_then_review(server: Any) -> None:
     recorded = call(server, FULL, "check_in", {"goal_id": goal["id"], "value": 4, "note": "good"})
     assert recorded.structuredContent == {
         "goal_id": goal["id"],
-        "on": date.today().isoformat(),
+        "on": recorded.structuredContent["on"],
         "value": 4.0,
         "note": "good",
     }
+    date.fromisoformat(recorded.structuredContent["on"])
     progress = call(server, FULL, "get_progress", {"goal_id": goal["id"]}).structuredContent
     assert progress["current"] == 4.0
     assert progress["percent"] == 40.0

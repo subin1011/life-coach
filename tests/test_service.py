@@ -293,7 +293,7 @@ def test_archived_goals_do_not_feed_the_streak_or_accept_check_ins(service: Coac
         service.check_in(goal_id, 2)
 
 
-def test_progress_reports_one_goal_of_any_status_but_not_archived(service):
+def test_progress_reports_one_goal_of_any_status_but_not_archived(service: CoachService) -> None:
     goal = add(service)
     service.check_in(goal.id, 3)
     assert service.progress(goal.id).current == 3
@@ -306,7 +306,15 @@ def test_progress_reports_one_goal_of_any_status_but_not_archived(service):
         service.progress("zzz")
 
 
-def test_check_in_rejects_an_overlong_note(service):
+def test_progress_refuses_a_draft_goal(service: CoachService) -> None:
+    goal = add(service)
+    stored = service._repo.list_goals()[0]  # noqa: SLF001
+    service._repo.save_goal(replace(stored, state=GoalState.DRAFT))  # noqa: SLF001
+    with pytest.raises(GoalNotFormattedError):
+        service.progress(goal.id)
+
+
+def test_check_in_rejects_an_overlong_note(service: CoachService) -> None:
     goal = add(service)
     with pytest.raises(ValidationFailedError, match="at most"):
         service.check_in(goal.id, 1, "n" * 2001)
