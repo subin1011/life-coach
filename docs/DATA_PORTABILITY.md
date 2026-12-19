@@ -13,7 +13,8 @@ Every user can take all their data out and erase it, in either store.
   (it is reported, not guessed at); it can still be erased.
 - `--out` writes an owner-only (0600) file. The export has no paging: it is meant for one person's
   own dataset.
-- Not included: reminders (the tool for them does not exist yet), audit rows (metadata only, no
+- Not included yet: reminders (they live behind their own repository, T31; a follow-up should add
+  them to the export), audit rows (metadata only, no
   content), idempotency records, custom domain files (they are yours already, under
   `LIFECOACH_DATA_DIR/domains`).
 
