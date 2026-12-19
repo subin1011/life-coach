@@ -26,7 +26,7 @@ from lifecoach.observability import configure_logging
 from lifecoach.routing import SourcePreferenceStore, routed_service_factory
 from lifecoach.settings import get_settings
 from lifecoach.skillpacks import PackRegistry
-from lifecoach.storage import StoreKind, StoreRegistry, local_reminder_factory
+from lifecoach.storage import StoreRegistry, local_reminder_factory
 
 LOCAL_NAME = "lifecoach-local"
 LOCAL_INSTRUCTIONS = (
