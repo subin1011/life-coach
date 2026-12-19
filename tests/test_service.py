@@ -125,6 +125,13 @@ def test_check_in_rejects_unformatted_goal(service):
         service.check_in(draft.id, 1)
 
 
+def test_plan_milestones_rejects_unformatted_goal(service):
+    draft = replace(_saved(service), state=GoalState.DRAFT)
+    service._repo.save_goal(draft)
+    with pytest.raises(GoalNotFormattedError, match="draft"):
+        service.plan_milestones(draft.id)
+
+
 def test_weekly_review_unknown_domain_is_not_found(service):
     with pytest.raises(NotFoundError, match="Unknown domain"):
         service.weekly_review("nope")

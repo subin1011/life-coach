@@ -14,8 +14,11 @@ from lifecoach.dto import (
     DomainOut,
     GoalListOut,
     GoalOut,
+    MilestonePlanOut,
     ProgressOut,
     ReviewOut,
+    SmartCheckOut,
+    SmartIssueOut,
     domain_out,
     goal_out,
     milestone_out,
@@ -28,12 +31,13 @@ from lifecoach.errors import (
 )
 from lifecoach.frameworks import progress
 from lifecoach.frameworks.breakdown import milestones
-from lifecoach.frameworks.smart import validate_goal
+from lifecoach.frameworks.smart import dimension_of, validate_goal
 from lifecoach.ids import new_ulid
 from lifecoach.models import CheckIn, Domain, Goal, GoalState, GoalStatus
 from lifecoach.storage import Repository
 
 MILESTONE_COUNT = 4
+MAX_MILESTONES = 12
 _EDITABLE_STATUSES: Final = (GoalStatus.ACTIVE, GoalStatus.PAUSED)
 
 
@@ -89,22 +93,42 @@ class CoachService:
         Raises :class:`NotFoundError` for an unknown domain and
         :class:`ValidationFailedError` when the goal is not SMART.
         """
-        self._domain(spec.domain)
-        goal = Goal(
-            id=self._new_id(),
-            domain=spec.domain,
-            title=spec.title,
-            unit=spec.unit,
-            start_value=spec.start_value,
-            target_value=spec.target_value,
-            start_date=self._today(),
-            deadline=spec.deadline,
-            why=spec.why,
-        )
+        goal = self._draft(spec)
         issues = validate_goal(goal, self._today())
         if issues:
             raise ValidationFailedError(issues)
         return goal_out(self._repo.save_goal(goal))
+
+    def check_smart(self, spec: GoalSpec) -> SmartCheckOut:
+        """Report whether ``spec`` would be a SMART goal today, and what to fix; saves nothing.
+
+        Raises :class:`NotFoundError` for an unknown domain.
+        """
+        issues = validate_goal(self._draft(spec), self._today())
+        return SmartCheckOut(
+            is_smart=not issues,
+            issues=tuple(SmartIssueOut(dimension=dimension_of(i), message=i) for i in issues),
+        )
+
+    def plan_milestones(self, goal_id: str, count: int = MILESTONE_COUNT) -> MilestonePlanOut:
+        """Propose ``count`` evenly spaced milestones for a goal; nothing is stored.
+
+        Raises :class:`ValidationFailedError` when ``count`` is outside ``1..MAX_MILESTONES``,
+        and :class:`NotFoundError`, :class:`GoalNotFormattedError` or :class:`ConflictError`
+        (archived) for a goal that cannot be planned.
+        """
+        if not 1 <= count <= MAX_MILESTONES:
+            raise ValidationFailedError([f"count must be between 1 and {MAX_MILESTONES}."])
+        goal = self._find(goal_id)
+        if goal.state is GoalState.ARCHIVED:
+            raise ConflictError(f"Goal '{goal_id}' is archived and can no longer be planned.")
+        if goal.state is not GoalState.FORMATTED:
+            raise GoalNotFormattedError(
+                f"Goal '{goal_id}' is {goal.state.value}, not formatted; format it first."
+            )
+        return MilestonePlanOut(
+            goal_id=goal.id, milestones=tuple(milestone_out(m) for m in milestones(goal, count))
+        )
 
     def get_goal(self, goal_id: str) -> GoalOut:
         """One goal. Raises :class:`NotFoundError` when it does not exist."""
@@ -221,6 +245,20 @@ class CoachService:
             self._repo.save_goal(_with_status(goal, GoalStatus.DONE))
         except ConflictError:
             self._repo.save_goal(_with_status(self._find(goal.id), GoalStatus.DONE))
+
+    def _draft(self, spec: GoalSpec) -> Goal:
+        self._domain(spec.domain)
+        return Goal(
+            id=self._new_id(),
+            domain=spec.domain,
+            title=spec.title,
+            unit=spec.unit,
+            start_value=spec.start_value,
+            target_value=spec.target_value,
+            start_date=self._today(),
+            deadline=spec.deadline,
+            why=spec.why,
+        )
 
     def _domain(self, key: str) -> Domain:
         try:

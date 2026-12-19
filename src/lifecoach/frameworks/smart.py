@@ -22,6 +22,22 @@ from lifecoach.models import (
 MAX_HORIZON_DAYS = 366
 
 
+class Dimension(str, Enum):
+    """The five SMART dimensions; values are stable wire codes."""
+
+    SPECIFIC = "specific"
+    MEASURABLE = "measurable"
+    ACHIEVABLE = "achievable"
+    RELEVANT = "relevant"
+    TIME_BOUND = "time_bound"
+
+
+def dimension_of(issue: str) -> Dimension:
+    """The dimension a :func:`validate_goal` message belongs to (its ``Name:`` prefix)."""
+    label = issue.split(":", 1)[0].strip().lower().replace("-", "_")
+    return Dimension(label)
+
+
 def _measurable_issues(goal: Goal) -> list[str]:
     if not (math.isfinite(goal.start_value) and math.isfinite(goal.target_value)):
         return ["Measurable: start and target must be finite numbers."]

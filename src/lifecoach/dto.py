@@ -13,6 +13,7 @@ from typing import Annotated
 from pydantic import BaseModel, ConfigDict, Field
 
 from lifecoach.errors import CoachError, ErrorCode
+from lifecoach.frameworks.smart import Dimension
 from lifecoach.models import Domain, Goal, GoalSource, GoalState, GoalStatus, Milestone, Pace
 
 UNTRUSTED_MARKER = "x-untrusted-text"
@@ -98,6 +99,27 @@ class ReviewOut(_Out):
     prompts: tuple[UntrustedText, ...]
 
 
+class SmartIssueOut(_Out):
+    """One thing to fix to make a goal SMART, tagged with the dimension it belongs to."""
+
+    dimension: Dimension
+    message: str
+
+
+class SmartCheckOut(_Out):
+    """Result of a SMART check: nothing is saved. ``issues`` is empty when ``is_smart``."""
+
+    is_smart: bool
+    issues: tuple[SmartIssueOut, ...]
+
+
+class MilestonePlanOut(_Out):
+    """A proposed even breakdown of a goal; the last milestone equals the target. Not stored."""
+
+    goal_id: str
+    milestones: tuple[MilestoneOut, ...]
+
+
 class ReminderKind(str, Enum):
     """What a reminder asks the user to do."""
 
@@ -139,6 +161,9 @@ OUTPUT_MODELS: tuple[type[_Out], ...] = (
     ProgressOut,
     CheckInOut,
     ReviewOut,
+    SmartIssueOut,
+    SmartCheckOut,
+    MilestonePlanOut,
     ReminderOut,
     DomainOut,
     ErrorOut,

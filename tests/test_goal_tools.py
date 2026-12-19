@@ -18,7 +18,16 @@ from lifecoach.mcp.goal_tools import service_factory_for
 from lifecoach.mcp.server import unprotected_tools
 from lifecoach.storage import StoreKind, StoreRegistry
 
-TOOLS = {"create_goal", "list_goals", "get_goal", "update_goal", "archive_goal", "ping"}
+TOOLS = {
+    "create_goal",
+    "list_goals",
+    "get_goal",
+    "update_goal",
+    "archive_goal",
+    "check_smart",
+    "plan_milestones",
+    "ping",
+}
 WRITE = {"create_goal", "update_goal", "archive_goal"}
 
 
@@ -128,7 +137,7 @@ def test_each_tool_demands_its_scope(server: Any, name: str) -> None:
     needed = "goals:write" if name in WRITE else "goals:read"
     other = "goals:read" if name in WRITE else "goals:write"
     args = {"goal_id": "x"} if name not in {"create_goal", "list_goals"} else {}
-    if name == "create_goal":
+    if name in {"create_goal", "check_smart"}:
         args = goal_args(deadline=soon())
     denied = call(server, principal(other, "progress:read"), name, args)
     assert denied.isError is True
@@ -179,3 +188,59 @@ def test_unexpected_failures_are_logged_and_not_leaked(
     assert "secret" not in result.content[0].text
     assert "Internal error" in result.content[0].text
     assert "db.internal" in caplog.text
+
+
+def test_check_smart_reports_dimensions_without_saving(server: Any) -> None:
+    ok = call(server, FULL, "check_smart", goal_args(deadline=soon()))
+    assert ok.structuredContent == {"is_smart": True, "issues": []}
+    bad = call(
+        server, FULL, "check_smart", goal_args(deadline="2000-01-01", why="", target_value=0)
+    )
+    issues = bad.structuredContent["issues"]
+    assert {i["dimension"] for i in issues} == {"measurable", "time_bound", "relevant"}
+    assert call(server, FULL, "list_goals").structuredContent["items"] == []
+    unknown = call(server, FULL, "check_smart", goal_args(domain="nope", deadline=soon()))
+    assert _error(unknown)["code"] == "NOT_FOUND"
+
+
+def test_check_smart_reports_achievable_and_specific(server: Any) -> None:
+    far = (date.today() + timedelta(days=800)).isoformat()
+    result = call(server, FULL, "check_smart", goal_args(deadline=far, title=" "))
+    assert {i["dimension"] for i in result.structuredContent["issues"]} == {
+        "specific",
+        "achievable",
+    }
+
+
+def test_plan_milestones_is_a_read_only_even_split_ending_at_target(server: Any) -> None:
+    goal = make(server)
+    plan = call(server, FULL, "plan_milestones", {"goal_id": goal["id"], "count": 5})
+    items = plan.structuredContent["milestones"]
+    assert plan.structuredContent["goal_id"] == goal["id"]
+    assert [m["value"] for m in items] == [2.0, 4.0, 6.0, 8.0, 10.0]
+    assert items[-1]["on"] == goal["deadline"]
+    default = call(server, FULL, "plan_milestones", {"goal_id": goal["id"]})
+    assert len(default.structuredContent["milestones"]) == 4
+    assert call(server, FULL, "get_goal", {"goal_id": goal["id"]}).structuredContent == goal
+
+
+@pytest.mark.parametrize("count", [0, -1, 13])
+def test_plan_milestones_rejects_out_of_range_counts(server: Any, count: int) -> None:
+    goal = make(server)
+    result = call(server, FULL, "plan_milestones", {"goal_id": goal["id"], "count": count})
+    assert _error(result)["code"] == "VALIDATION_FAILED"
+
+
+def test_plan_milestones_errors_for_missing_and_archived_goals(server: Any) -> None:
+    assert _error(call(server, FULL, "plan_milestones", {"goal_id": "x"}))["code"] == "NOT_FOUND"
+    goal = make(server)
+    call(server, FULL, "archive_goal", {"goal_id": goal["id"]})
+    conflict = _error(call(server, FULL, "plan_milestones", {"goal_id": goal["id"]}))
+    assert conflict["code"] == "CONFLICT"
+
+
+def test_plan_milestones_works_for_a_paused_goal(server: Any) -> None:
+    goal = make(server)
+    call(server, FULL, "update_goal", {"goal_id": goal["id"], "status": "paused"})
+    paused = call(server, FULL, "plan_milestones", {"goal_id": goal["id"]})
+    assert paused.isError is False
