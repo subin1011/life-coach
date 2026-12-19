@@ -12,8 +12,10 @@ from threading import Barrier
 
 import pytest
 from sqlalchemy import create_engine, text
+from sqlalchemy.exc import ProgrammingError
 from sqlalchemy.orm import Session, sessionmaker
 
+from lifecoach.audit import AuditEvent
 from lifecoach.errors import ConflictError, ValidationFailedError
 from lifecoach.models import CheckIn, GoalSource
 from lifecoach.storage import (
@@ -22,7 +24,7 @@ from lifecoach.storage import (
     StoreRegistry,
     postgres_factory,
 )
-from lifecoach.storage.postgres import CHECK_INS, GOALS, PostgresUserDirectory
+from lifecoach.storage.postgres import CHECK_INS, GOALS, PostgresAuditSink, PostgresUserDirectory
 from pg_support import ROOT, alembic, database_url, throwaway_database
 from storage_contract import RepositoryContract, make_goal
 
@@ -208,3 +210,18 @@ def test_the_directory_cannot_see_or_touch_other_users(sessions: sessionmaker[Se
     with sessions.begin() as session:
         session.execute(text("SET LOCAL ROLE lifecoach_app"))
         assert session.execute(text("SELECT count(*) FROM users")).scalar_one() == 0
+
+
+def test_audit_sink_appends_only_the_callers_metadata(sessions: sessionmaker[Session]) -> None:
+    mine = provision_user(sessions, "audit-me")
+    other = provision_user(sessions, "audit-other")
+    sink = PostgresAuditSink(sessions)
+    sink.record(AuditEvent(str(mine), "ping", "ok", "req-1"))
+    sink.record(AuditEvent(str(other), "ping", "FORBIDDEN", "req-2"))
+    with sessions.begin() as session:
+        session.execute(text("SET LOCAL ROLE lifecoach_app"))
+        session.execute(text(f"SELECT set_config('app.user_id', '{mine}', true)"))
+        rows = session.execute(text("SELECT tool, outcome, request_id FROM audit_log")).all()
+        assert [tuple(r) for r in rows] == [("ping", "ok", "req-1")]
+        with pytest.raises(ProgrammingError):
+            session.execute(text("DELETE FROM audit_log"))

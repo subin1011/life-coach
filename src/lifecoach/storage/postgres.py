@@ -23,6 +23,7 @@ from sqlalchemy import (
     Date,
     DateTime,
     Double,
+    Identity,
     Integer,
     MetaData,
     Row,
@@ -37,6 +38,7 @@ from sqlalchemy import (
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.orm import Session, sessionmaker
 
+from lifecoach.audit import AuditEvent
 from lifecoach.errors import ConflictError, NotFoundError, ValidationFailedError
 from lifecoach.models import CheckIn, Goal, GoalSource, GoalState, GoalStatus
 from lifecoach.storage.base import Repository, check_version, next_version, utc_now
@@ -86,6 +88,40 @@ USERS = Table(
     Column("id", Uuid, primary_key=True, server_default=func.gen_random_uuid()),
     Column("idp_subject", Text, nullable=False, unique=True),
 )
+
+AUDIT_LOG = Table(
+    "audit_log",
+    _metadata,
+    Column("id", BigInteger, Identity(always=True), primary_key=True),
+    Column("user_id", Uuid, nullable=False),
+    Column("tool", Text, nullable=False),
+    Column("outcome", Text, nullable=False),
+    Column("request_id", Text, nullable=False),
+    Column("occurred_at", DateTime(timezone=True), nullable=False, server_default=func.now()),
+)
+
+
+class PostgresAuditSink:
+    """Appends metadata-only audit events as the non-owner role (RLS: own rows, insert only)."""
+
+    def __init__(self, sessions: sessionmaker[Session], role: str = APP_ROLE) -> None:
+        """Bind to ``sessions``; no connection is opened until the first event."""
+        self._sessions = sessions
+        self._role = role
+
+    def record(self, event: AuditEvent) -> None:
+        """Insert one ``audit_log`` row for ``event.user_id``."""
+        with self._sessions.begin() as session:
+            session.execute(select(func.set_config("role", self._role, True)))
+            session.execute(select(func.set_config("app.user_id", event.user_id, True)))
+            session.execute(
+                insert(AUDIT_LOG).values(
+                    user_id=UUID(event.user_id),
+                    tool=event.tool,
+                    outcome=event.outcome,
+                    request_id=event.request_id,
+                )
+            )
 
 
 class PostgresUserDirectory:

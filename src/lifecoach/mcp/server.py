@@ -13,6 +13,7 @@ from mcp.server.transport_security import TransportSecuritySettings
 from mcp.types import ToolAnnotations
 
 from lifecoach.auth.scopes import declared_scope, public_tool
+from lifecoach.mcp.guardrails import Guardrails
 
 DEFAULT_NAME = "lifecoach"
 DEFAULT_INSTRUCTIONS = "Life Coach: SMART goals, milestones, and accountability."
@@ -34,18 +35,23 @@ def ping() -> str:
 
 
 def add_tool(
-    server: FastMCP, fn: Callable[..., Any], *, annotations: ToolAnnotations | None = None
+    server: FastMCP,
+    fn: Callable[..., Any],
+    *,
+    annotations: ToolAnnotations | None = None,
+    guardrails: Guardrails | None = None,
 ) -> None:
     """Register ``fn`` as a tool, refusing one that declared no authorization.
 
     ``fn`` must be decorated with ``requires_scope(...)`` or ``public_tool`` (see
-    ``lifecoach.auth.scopes``), so every tool states who may call it.
+    ``lifecoach.auth.scopes``), so every tool states who may call it. ``guardrails``
+    adds per-user rate limiting and the metadata-only audit log.
     """
     if declared_scope(fn) is None:
         raise ValueError(
             f"Tool {fn.__name__!r} must declare its scope with @requires_scope or @public_tool."
         )
-    server.add_tool(fn, annotations=annotations)
+    server.add_tool((guardrails or Guardrails()).wrap(fn), annotations=annotations)
 
 
 def unprotected_tools(server: FastMCP) -> list[str]:
@@ -54,13 +60,14 @@ def unprotected_tools(server: FastMCP) -> list[str]:
     return sorted(tool.name for tool in tools if declared_scope(tool.fn) is None)
 
 
-def build_server(
+def build_server(  # noqa: PLR0913 - one optional collaborator per concern
     name: str = DEFAULT_NAME,
     instructions: str = DEFAULT_INSTRUCTIONS,
     *,
     allowed_hosts: list[str] | None = None,
     allowed_origins: list[str] | None = None,
     auth: HttpAuth | None = None,
+    guardrails: Guardrails | None = None,
 ) -> FastMCP:
     """Build a FastMCP server with the shared tool set.
 
@@ -74,6 +81,8 @@ def build_server(
         auth: OAuth resource-server protection: the HTTP endpoint then demands a valid bearer
             token and publishes protected-resource metadata. ``None`` for the unauthenticated
             local/stdio server.
+        guardrails: Per-user rate limit and metadata-only audit log for every tool call;
+            ``None`` for neither.
 
     Returns:
         A server whose streamable-HTTP app answers at ``/mcp`` (see ``MCP_PATH``).
@@ -97,5 +106,6 @@ def build_server(
         server,
         ping,
         annotations=ToolAnnotations(readOnlyHint=True, idempotentHint=True, openWorldHint=False),
+        guardrails=guardrails,
     )
     return server

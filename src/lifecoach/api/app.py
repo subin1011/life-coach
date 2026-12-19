@@ -2,22 +2,26 @@
 
 from __future__ import annotations
 
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
+from functools import cache
 
 from fastapi import Depends, FastAPI
 from mcp.server.auth.provider import TokenVerifier
 from mcp.server.auth.settings import AuthSettings
 from sqlalchemy import text
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, sessionmaker
 
 from lifecoach import __version__
+from lifecoach.audit import AuditSink
 from lifecoach.auth.oauth import verifier_from_settings
 from lifecoach.auth.users import UserDirectory
 from lifecoach.db import get_session, make_engine, make_session_factory
+from lifecoach.mcp.guardrails import Guardrails
 from lifecoach.mcp.server import HttpAuth, build_server, unprotected_tools
+from lifecoach.ratelimit import SlidingWindowRateLimiter
 from lifecoach.settings import Settings, get_settings
-from lifecoach.storage.postgres import PostgresUserDirectory
+from lifecoach.storage.postgres import PostgresAuditSink, PostgresUserDirectory
 
 PROTECTED_RESOURCE_PATH = "/.well-known/oauth-protected-resource"
 
@@ -31,6 +35,7 @@ def create_app(
     *,
     token_verifier: TokenVerifier | None = None,
     users: UserDirectory | None = None,
+    audit: AuditSink | None = None,
 ) -> FastAPI:
     """Build the app. ``settings``, ``token_verifier`` and ``users`` are injectable for tests.
 
@@ -39,11 +44,23 @@ def create_app(
     :class:`AuthNotConfiguredError` instead of starting an open endpoint.
     """
     active = settings or get_settings()
-    auth = _auth_for(active, token_verifier, users)
+
+    @cache
+    def sessions() -> sessionmaker[Session]:
+        # One engine and pool, shared by the user directory and the audit sink; opened lazily.
+        return make_session_factory(make_engine(active))
+
+    auth = _auth_for(active, token_verifier, users, sessions)
+    if audit is None and auth is not None and token_verifier is None and users is None:
+        audit = PostgresAuditSink(sessions())
     mcp_server = build_server(
         allowed_hosts=active.mcp_allowed_hosts,
         allowed_origins=active.mcp_allowed_origins,
         auth=auth,
+        guardrails=Guardrails(
+            SlidingWindowRateLimiter(active.rate_limit_calls, active.rate_limit_window_seconds),
+            audit,
+        ),
     )
 
     @asynccontextmanager
@@ -78,7 +95,10 @@ def create_app(
 
 
 def _auth_for(
-    settings: Settings, token_verifier: TokenVerifier | None, users: UserDirectory | None
+    settings: Settings,
+    token_verifier: TokenVerifier | None,
+    users: UserDirectory | None,
+    sessions: Callable[[], sessionmaker[Session]],
 ) -> HttpAuth | None:
     """The protection of ``/mcp``, or ``None`` when explicitly disabled for local development."""
     if settings.mcp_auth_disabled:
@@ -88,7 +108,7 @@ def _auth_for(
             "Configure OAuth (LIFECOACH_OAUTH_*) or, for local development only, set "
             "LIFECOACH_MCP_AUTH_DISABLED=true."
         )
-    directory = users or PostgresUserDirectory(make_session_factory(make_engine(settings)))
+    directory = users or PostgresUserDirectory(sessions())
     verifier = token_verifier or verifier_from_settings(settings, directory)
     metadata = AuthSettings(
         issuer_url=settings.oauth_issuer,  # type: ignore[arg-type]
