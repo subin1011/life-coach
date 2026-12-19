@@ -91,6 +91,11 @@ class Settings(BaseSettings):
     delivery_interval_seconds: float = Field(default=30, ge=1, le=3600)
     delivery_timeout_seconds: float = Field(default=10, ge=1, le=60)
 
+    # Combined local + cloud view (T28, D3). The local server reads the cloud with the user's own
+    # token; both are set or neither is. The token comes from the environment only, never a file.
+    cloud_url: str | None = None
+    cloud_token: str | None = Field(default=None, repr=False)
+
     @field_validator("log_level", mode="before")
     @classmethod
     def _log_level_any_case(cls, value: object) -> object:
@@ -137,6 +142,13 @@ class Settings(BaseSettings):
             raise ValueError("smtp_username and smtp_password must be set together.")
         if self.smtp_username and not self.smtp_starttls:
             raise ValueError("SMTP credentials are only sent over STARTTLS.")
+        return self
+
+    @model_validator(mode="after")
+    def _cloud_is_complete_and_secure(self) -> Settings:
+        if bool(self.cloud_url) != bool(self.cloud_token):
+            raise ValueError("cloud_url and cloud_token must be set together.")
+        _require_https("cloud_url", self.cloud_url)
         return self
 
     @property

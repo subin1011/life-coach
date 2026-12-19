@@ -17,7 +17,7 @@ from pydantic import Field
 
 from lifecoach.auth.scopes import PROGRESS_READ, PROGRESS_WRITE, requires_scope
 from lifecoach.dto import CheckInOut, ProgressOut, ReviewOut
-from lifecoach.mcp.goal_tools import ServiceFactory, report_errors
+from lifecoach.mcp.goal_tools import ServiceFactory, SourceArg, report_errors
 from lifecoach.mcp.guardrails import Guardrails
 from lifecoach.mcp.server import add_tool
 from lifecoach.service import MAX_NOTE_LENGTH
@@ -41,6 +41,7 @@ def register_progress_tools(
         value: float,
         note: Annotated[str, Field(max_length=MAX_NOTE_LENGTH)] = "",
         idempotency_key: str | None = None,
+        source: SourceArg = None,
     ) -> CheckInOut:
         """Record today's measured value for a goal, in the goal's own unit.
 
@@ -53,29 +54,29 @@ def register_progress_tools(
         VALIDATION_FAILED (value not finite, note over 2000 characters, or a malformed key),
         NOT_FOUND, GOAL_NOT_FORMATTED for a draft, or CONFLICT for an archived goal.
         """
-        return service_factory().check_in(goal_id, value, note, idempotency_key)
+        return service_factory(source).check_in(goal_id, value, note, idempotency_key)
 
     @requires_scope(PROGRESS_READ)
     @report_errors
-    def get_progress(goal_id: str) -> ProgressOut:
+    def get_progress(goal_id: str, source: SourceArg = None) -> ProgressOut:
         """Where one goal stands today: latest value, percent complete, pace and next milestone.
 
         pace compares the latest value with a straight line from start to deadline. Works for
         active, paused and done goals. Fails with NOT_FOUND, GOAL_NOT_FORMATTED for a draft, or
         CONFLICT for an archived goal.
         """
-        return service_factory().progress(goal_id)
+        return service_factory(source).progress(goal_id)
 
     @requires_scope(PROGRESS_READ)
     @report_errors
-    def weekly_review(domain: str | None = None) -> ReviewOut:
+    def weekly_review(domain: str | None = None, source: SourceArg = None) -> ReviewOut:
         """Everything for a weekly review: check-in streak, progress of each active goal, prompts.
 
         Optionally limited to one life domain (reports and streak). The streak counts check-ins on
         paused and done goals too. Use the reports to say what moved, then ask the
         user the prompts. Fails with NOT_FOUND for an unknown domain.
         """
-        return service_factory().weekly_review(domain)
+        return service_factory(source).weekly_review(domain)
 
     add_tool(server, check_in, annotations=_RECORD, guardrails=guardrails)
     add_tool(server, get_progress, annotations=_READ, guardrails=guardrails)
