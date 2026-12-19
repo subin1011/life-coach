@@ -24,6 +24,7 @@ dev = ["ruff", "mypy", "pytest", "pytest-cov", "jsonschema>=4.21"]
 [project.scripts]
 lifecoach = "lifecoach.cli:main"
 lifecoach-mcp-local = "lifecoach.mcp.local:main"
+lifecoach-mcp-formatter = "lifecoach.mcp.formatter_server:main"
 
 [build-system]
 requires = ["setuptools>=68"]

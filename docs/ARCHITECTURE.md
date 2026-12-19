@@ -49,6 +49,8 @@ Decisions are recorded in [docs/adr](adr/README.md).
    `weekly_review`, `break_down_goal`; they name tools and embed no user data, so they are public.
    The server `instructions` (`mcp/guidance.py`) describe the coaching flow. Every tool, resource
    and prompt must declare its authorization (`unprotected_surfaces` is empty, checked at startup).
+   The formatter is a separate stdio entry point (`mcp/formatter_server.py`, tools in
+   `mcp/formatter_tools.py`, use-cases in `format_service.py`, T23).
    See [ADR-0001](adr/0001-two-mcp-servers.md),
    [ADR-0002](adr/0002-login-required-local-data.md),
    [ADR-0003](adr/0003-formatter-never-calls-an-llm.md) and
