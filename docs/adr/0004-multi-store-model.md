@@ -20,3 +20,9 @@ without the user noticing.
 - The goal model (T03) gains `source`, `state`, `schema_version` and `origin_id`, while old files load
   with defaults (`source=local`, `state=formatted`).
 - Export and delete must cover both stores.
+
+## Source routing (T27)
+`lifecoach.routing.resolve_source` picks the store: explicit source, else the saved default
+(`preferences.json` in the data directory, per machine, read on every call), else the only
+configured store, else `SOURCE_REQUIRED`. A named or preferred store that is not configured fails
+with `STORE_NOT_CONFIGURED`; there is no fallback. Export and delete (T29) must include the file.

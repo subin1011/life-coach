@@ -19,14 +19,14 @@ from lifecoach.auth.scopes import ALL_SCOPES
 from lifecoach.config import data_dir
 from lifecoach.domains import DomainRegistry
 from lifecoach.errors import CoachError
-from lifecoach.mcp.goal_tools import service_factory_for
 from lifecoach.mcp.guidance import COACHING_FLOW
 from lifecoach.mcp.reminder_tools import reminder_service_factory_for
 from lifecoach.mcp.server import build_server
 from lifecoach.observability import configure_logging
+from lifecoach.routing import SourcePreferenceStore, routed_service_factory
 from lifecoach.settings import get_settings
 from lifecoach.skillpacks import PackRegistry
-from lifecoach.storage import StoreKind, StoreRegistry, local_reminder_factory
+from lifecoach.storage import StoreRegistry, local_reminder_factory
 
 LOCAL_NAME = "lifecoach-local"
 LOCAL_INSTRUCTIONS = (
@@ -71,8 +71,10 @@ def main() -> int:
         root = prepare_data_dir(data_dir())
         _log.info("Serving local goals from %s", root)
         principal = local_principal(settings.local_user_id, ALL_SCOPES)
-        factory = service_factory_for(
-            StoreRegistry.for_local(root), StoreKind.LOCAL, DomainRegistry(root / "domains")
+        factory = routed_service_factory(
+            StoreRegistry.for_local(root),
+            DomainRegistry(root / "domains"),
+            SourcePreferenceStore(root),
         )
         server = build_server(
             LOCAL_NAME,
