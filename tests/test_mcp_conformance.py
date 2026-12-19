@@ -8,6 +8,7 @@ remote check stays off PostgreSQL (it only calls ``ping``) and uses synthetic da
 from __future__ import annotations
 
 import asyncio
+import logging
 import os
 import socket
 import subprocess
@@ -33,6 +34,19 @@ from lifecoach.mcp.local import EXIT_STARTUP_ERROR
 from lifecoach.settings import Settings
 
 TIMEOUT_SECONDS = 60
+FRAMEWORK_LOGGERS = ("", "uvicorn", "uvicorn.error", "uvicorn.access", "mcp")
+
+
+@pytest.fixture(autouse=True)
+def _restore_logging(monkeypatch: pytest.MonkeyPatch) -> None:
+    """create_app() configures logging process-wide; undo it so other tests are unaffected."""
+    for name in FRAMEWORK_LOGGERS:
+        logger = logging.getLogger(name)
+        monkeypatch.setattr(logger, "handlers", list(logger.handlers))
+        monkeypatch.setattr(logger, "level", logger.level)
+        monkeypatch.setattr(logger, "propagate", logger.propagate)
+
+
 COACH_TOOLS = {"create_goal", "list_goals", "get_goal", "check_in", "get_progress", "weekly_review"}
 FORMATTER_TOOLS = {"start_draft", "list_drafts", "get_draft", "answer_questions", "finish_goal"}
 HTTP_HEADERS = {"Accept": "application/json, text/event-stream", "Content-Type": "application/json"}
@@ -243,4 +257,7 @@ def test_remote_endpoint_challenges_bad_credentials(bearer: str | None) -> None:
     assert response.status_code == 401
     challenge = response.headers["www-authenticate"]
     assert challenge.startswith("Bearer ")
-    assert "resource_metadata=" in challenge
+    assert (
+        'resource_metadata="https://coach.example.test/.well-known/oauth-protected-resource/mcp"'
+        in challenge
+    )
