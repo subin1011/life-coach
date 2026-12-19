@@ -56,7 +56,7 @@ def test_build_server_accepts_name_and_instructions() -> None:
 
 def test_ping_is_listed_read_only_and_answers_pong() -> None:
     _, tools, result = asyncio.run(_ping_over_memory(build_server()))
-    assert [t.name for t in tools.tools] == ["ping"]
+    assert [t.name for t in tools.tools] == ["ping", "safety_check"]
     annotations = tools.tools[0].annotations
     assert annotations is not None
     assert (annotations.readOnlyHint, annotations.openWorldHint) == (True, False)
@@ -113,6 +113,7 @@ def test_local_module_answers_initialize_and_tools_list_over_stdio(
         "list_goals",
         "ping",
         "plan_milestones",
+        "safety_check",
         "update_goal",
         "weekly_review",
     ]

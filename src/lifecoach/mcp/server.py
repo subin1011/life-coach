@@ -134,9 +134,11 @@ def build_server(  # noqa: PLR0913 - one optional collaborator per concern
     from lifecoach.mcp.pack_resources import register_packs  # noqa: PLC0415
     from lifecoach.mcp.prompts import register_prompts  # noqa: PLC0415 (import cycle)
     from lifecoach.mcp.resources import register_guide, register_resources  # noqa: PLC0415
+    from lifecoach.mcp.safety_tools import register_safety_tools  # noqa: PLC0415
 
     register_guide(server)
     register_packs(server, packs or PackRegistry())
+    register_safety_tools(server, guardrails)
     register_prompts(server)
     if service_factory is not None:
         from lifecoach.mcp.goal_tools import register_goal_tools  # noqa: PLC0415 (import cycle)

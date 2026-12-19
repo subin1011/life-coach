@@ -4,6 +4,7 @@
 src/lifecoach/
   models.py        pure dataclasses (Goal, CheckIn, Domain, Milestone)
   skillpacks/      skill pack format, loader and registry (docs/SKILL_PACKS.md, T36)
+  safety/          fixed safety boundaries engine behind the safety_check tool (T37)
   domains/         DomainRegistry + builtin/*.json  (add a life area = add a JSON file)
   frameworks/      deterministic coaching logic: smart.py, breakdown.py, progress.py
   storage/         Repository (port) + LocalGoalStore (files) and PostgresRepository (adapters)
