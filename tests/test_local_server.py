@@ -15,11 +15,19 @@ import pytest
 from mcp import ClientSession, StdioServerParameters
 from mcp.client.stdio import stdio_client
 
+from lifecoach.errors import StoreNotConfiguredError
 from lifecoach.localfile import DraftGoal
 from lifecoach.mcp import local
-from lifecoach.errors import StoreNotConfiguredError
+from lifecoach.settings import get_settings
 from lifecoach.storage import LocalGoalStore, StoreKind, StoreRegistry
 from lifecoach.storage.registry import LocalOwner
+
+
+@pytest.fixture(autouse=True)
+def _restore_root_logging(monkeypatch: pytest.MonkeyPatch) -> None:
+    root = logging.getLogger()
+    monkeypatch.setattr(root, "handlers", list(root.handlers))
+    monkeypatch.setattr(root, "level", root.level)
 
 
 @asynccontextmanager
@@ -150,3 +158,16 @@ def test_logging_goes_to_stderr_without_duplicate_handlers(
     captured = capsys.readouterr()
     assert captured.out == ""
     assert "hello" in captured.err
+
+
+def test_main_reports_invalid_settings_as_a_startup_error(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setenv("LIFECOACH_DATA_DIR", str(tmp_path))
+    monkeypatch.setenv("LIFECOACH_LOCAL_USER_ID", "../escape")
+    get_settings.cache_clear()
+    try:
+        assert local.main() == local.EXIT_STARTUP_ERROR
+    finally:
+        get_settings.cache_clear()
+    assert "lifecoach-mcp-local:" in capsys.readouterr().err

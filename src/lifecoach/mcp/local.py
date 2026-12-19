@@ -12,10 +12,13 @@ import os
 import sys
 from pathlib import Path
 
+from pydantic import ValidationError
+
 from lifecoach.auth import local_principal, principal_scope
 from lifecoach.auth.scopes import ALL_SCOPES
 from lifecoach.config import data_dir
 from lifecoach.domains import DomainRegistry
+from lifecoach.errors import CoachError
 from lifecoach.mcp.goal_tools import service_factory_for
 from lifecoach.mcp.guidance import COACHING_FLOW
 from lifecoach.mcp.server import build_server
@@ -40,7 +43,7 @@ class LocalServerError(RuntimeError):
 
 
 def prepare_data_dir(path: Path) -> Path:
-    """Absolute, existing, writable data directory; created owner-only when missing."""
+    """Absolute, existing, writable data directory; owner-only (0700) when newly created."""
     root = path.expanduser().resolve()
     try:
         root.mkdir(mode=DATA_DIR_MODE, parents=True, exist_ok=True)
@@ -67,16 +70,17 @@ def main() -> int:
     _log_to_stderr()
     try:
         root = prepare_data_dir(data_dir())
-    except LocalServerError as error:
+        _log.info("Serving local goals from %s", root)
+        principal = local_principal(get_settings().local_user_id, ALL_SCOPES)
+        factory = service_factory_for(
+            StoreRegistry.for_local(root), StoreKind.LOCAL, DomainRegistry(root / "domains")
+        )
+        server = build_server(LOCAL_NAME, LOCAL_INSTRUCTIONS, service_factory=factory)
+    except (LocalServerError, ValidationError, CoachError) as error:
         print(f"lifecoach-mcp-local: {error}", file=sys.stderr)
         return EXIT_STARTUP_ERROR
-    _log.info("Serving local goals from %s", root)
-    principal = local_principal(get_settings().local_user_id, ALL_SCOPES)
-    factory = service_factory_for(
-        StoreRegistry.for_local(root), StoreKind.LOCAL, DomainRegistry(root / "domains")
-    )
     with principal_scope(principal):
-        build_server(LOCAL_NAME, LOCAL_INSTRUCTIONS, service_factory=factory).run(transport="stdio")
+        server.run(transport="stdio")
     return 0
 
 
