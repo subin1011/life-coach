@@ -98,7 +98,14 @@ def test_corrupt_preference_names_the_file(tmp_path: Path, content: str) -> None
     assert PREFERENCES_FILE in caught.value.message
 
 
-@pytest.mark.parametrize("content", ["[]", "{}", '{"default_source": null}'])
+@pytest.mark.parametrize("content", ["[]", '"cloud"', "5"])
+def test_non_object_preference_is_invalid_not_unset(tmp_path: Path, content: str) -> None:
+    (tmp_path / PREFERENCES_FILE).write_text(content)
+    with pytest.raises(ValidationFailedError, match=PREFERENCES_FILE):
+        SourcePreferenceStore(tmp_path).get()
+
+
+@pytest.mark.parametrize("content", ["{}", '{"default_source": null}'])
 def test_empty_shapes_mean_unset(tmp_path: Path, content: str) -> None:
     (tmp_path / PREFERENCES_FILE).write_text(content)
     assert SourcePreferenceStore(tmp_path).get() is None

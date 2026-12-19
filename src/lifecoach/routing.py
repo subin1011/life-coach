@@ -79,7 +79,9 @@ class SourcePreferenceStore:
             return None
         except (OSError, ValueError):
             raise self._invalid() from None
-        value = raw.get(_KEY) if isinstance(raw, dict) else None
+        if not isinstance(raw, dict):
+            raise self._invalid()
+        value = raw.get(_KEY)
         if value is None:
             return None
         if not isinstance(value, str):
