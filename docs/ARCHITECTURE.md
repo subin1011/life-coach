@@ -275,3 +275,13 @@ be joined to its audit row. Metrics and tracing are out of scope.
 ## Source routing (T27)
 
 `routing.py` resolves the store per call: explicit source, saved default (`preferences.json` in the data dir), the only configured store, else `SOURCE_REQUIRED`. See ADR-0004.
+
+## Accountability (T35)
+
+`frameworks/accountability.py` classifies a person's weekly check-in status (`new`, `on_track`,
+`due`, `missed`, `lapsed`) from whole ISO weeks since the last check-in, using the same week maths as
+the streak. `accountability_status` and `CoachService.accountability` expose it with fixed,
+server-written guidance. `due_nudges` applies anti-spam caps: nothing within 2 hours of the newest
+send across all of the user's reminders, and at most 5 reminders in a rolling 24 hours. The daily
+count is a lower bound (one stamp per reminder), so a reminder re-shown within 24 hours counts once.
+Held-back reminders stay due and are reported as `held_back`.

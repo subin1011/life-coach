@@ -74,6 +74,7 @@ def nudge_budget(last_sent: Iterable[datetime], now: datetime, limit: int) -> in
     Anti-spam: nothing is shown within :data:`NUDGE_GAP` of the newest send, and at most
     :data:`MAX_NUDGES_PER_DAY` are shown in a rolling 24 hours. ``last_sent`` holds one stamp per
     reminder, so a reminder shown twice in one day counts once: the daily cap is a lower bound.
+    A stamp later than ``now`` (clock skew) still counts as a recent send, so the gap stays safe.
     """
     sent = list(last_sent)
     if sent and now - max(sent) < NUDGE_GAP:
@@ -234,7 +235,7 @@ class ReminderService:
         """Claim and return up to ``limit`` due pull reminders, within the anti-spam caps.
 
         Each reminder is returned only once. Due reminders beyond the caps stay due and are
-        counted in ``held_back``; they are shown on a later call, never replayed as a backlog.
+        counted in ``held_back``; they show on a later call once the caps allow.
         """
         if not 1 <= limit <= MAX_NUDGES:
             raise ValidationFailedError([f"limit must be 1..{MAX_NUDGES}."])
@@ -242,6 +243,7 @@ class ReminderService:
         budget = nudge_budget(
             (r.last_sent_at for r in self._repo.list_reminders() if r.last_sent_at), now, limit
         )
+        # Counted within the scan window only; ``held_back`` is exact up to that window.
         due = [
             r
             for r in self._repo.list_due(now, _SCAN)
