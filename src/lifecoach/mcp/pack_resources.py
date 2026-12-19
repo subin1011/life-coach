@@ -52,7 +52,7 @@ def register_packs(server: FastMCP, registry: PackRegistry) -> None:
     @public_tool
     def pack(key: str) -> str:
         """One skill pack with its sections of coaching guidance."""
-        found = registry.get(key) if KEY_PATTERN.match(key) else None
+        found = registry.get(key) if KEY_PATTERN.fullmatch(key) else None
         if found is None:
             raise NotFoundError("No such skill pack.")
         return _full(found).model_dump_json()

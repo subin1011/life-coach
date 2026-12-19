@@ -61,6 +61,8 @@ def test_loads_a_valid_pack(tmp_path: Path) -> None:
         {"key": "Bad Key"},
         {"key": "other"},
         {"version": "1.2"},
+        {"version": "1.2.3\n"},
+        {"domains": ["career\n"]},
         {"version": 1},
         {"title": ""},
         {"title": "x" * 81},
@@ -105,6 +107,18 @@ def test_rejects_invalid_manifest(tmp_path: Path, over: dict[str, Any]) -> None:
     assert str(tmp_path) not in str(caught.value)
 
 
+def test_rejects_hostile_json_and_fifos(tmp_path: Path) -> None:
+    directory = make_pack(tmp_path)
+    for text in ['{"a": ' + "9" * 5000 + "}", "[" * 100_000]:
+        write_manifest(directory, text)
+        with pytest.raises(PackError):
+            load_pack(directory)
+    (directory / "pack.json").unlink()
+    os.mkfifo(directory / "pack.json")
+    with pytest.raises(PackError, match="regular"):
+        load_pack(directory)
+
+
 def write_manifest(directory: Path, text: str) -> None:
     (directory / "pack.json").write_text(text, encoding="utf-8")
 
@@ -137,7 +151,7 @@ def test_rejects_bad_section_files(tmp_path: Path) -> None:
         load_pack(directory)
     intro.unlink()
     intro.mkdir()
-    with pytest.raises(PackError, match="regular"):
+    with pytest.raises(PackError, match="cannot be read"):
         load_pack(directory)
 
 
@@ -172,14 +186,17 @@ def test_registry_overrides_and_reports_problems(
     make_pack(builtin, "beta")
     make_pack(user, "alpha", title="My alpha")
     make_pack(user, "broken", version="nope")
+    make_pack(user, "zz1")
+    monkeypatch.setattr(registry_module, "MAX_PACKS", 3)
+    make_pack(user, "zz2")
     (user / ".hidden").mkdir()
     (user / "note.txt").write_text("not a pack", encoding="utf-8")
     monkeypatch.setattr(registry_module, "BUILTIN_DIR", builtin)
     registry = PackRegistry(user)
-    assert [p.key for p in registry.all()] == ["alpha", "beta"]
+    assert [p.key for p in registry.all()] == ["alpha", "beta", "zz1"]
     assert registry.get("alpha").title == "My alpha"  # type: ignore[union-attr]
     assert registry.get("zzz") is None
-    assert [p.pack for p in registry.problems] == ["broken"]
+    assert {p.pack for p in registry.problems} == {"broken", "zz2"}
     assert str(tmp_path) not in registry.problems[0].reason
 
 
@@ -243,7 +260,7 @@ def test_default_server_serves_only_builtin_packs() -> None:
     assert read_json(build_server(), "lifecoach://packs")["packs"] == []
 
 
-@pytest.mark.parametrize("key", ["nope", "Bad%20Key"])
+@pytest.mark.parametrize("key", ["nope", "Bad%20Key", "demo%0A"])
 def test_unknown_pack_is_not_found(served: Any, key: str) -> None:
     async def go(client: Any) -> str:
         try:

@@ -8,6 +8,7 @@ and nothing outside the pack directory is read.
 from __future__ import annotations
 
 import json
+import os
 import re
 import stat
 from dataclasses import dataclass
@@ -16,8 +17,8 @@ from typing import Any, Final
 
 SCHEMA_VERSION: Final = 1
 MANIFEST: Final = "pack.json"
-KEY_PATTERN: Final = re.compile(r"^[a-z][a-z0-9_-]{0,39}$")
-VERSION_PATTERN: Final = re.compile(r"^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$")
+KEY_PATTERN: Final = re.compile(r"[a-z][a-z0-9_-]{0,39}")
+VERSION_PATTERN: Final = re.compile(r"(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)")
 MAX_MANIFEST_BYTES: Final = 16_000
 MAX_SECTION_BYTES: Final = 20_000
 MAX_PACK_BYTES: Final = 100_000
@@ -65,10 +66,10 @@ class SkillPack:
 def _checked_path(directory: Path, name: str) -> Path:
     """``name`` as a path inside ``directory``, refusing odd names, traversal and symlinks."""
     if not name or name != name.strip() or "\\" in name or "\0" in name:
-        raise PackError(f"{name!r}: invalid file name")
+        raise PackError("invalid file name")
     relative = Path(name)
     if relative.is_absolute() or ".." in relative.parts:
-        raise PackError(f"{name}: must be a relative path inside the pack")
+        raise PackError(f"{name[:80]!r}: must be a relative path inside the pack")
     current = directory
     for part in relative.parts:
         current = current / part
@@ -81,9 +82,10 @@ def _read_file(directory: Path, name: str, limit: int) -> str:
     """Read one regular file inside ``directory`` as UTF-8, at most ``limit`` bytes."""
     path = _checked_path(directory, name)
     try:
-        if not stat.S_ISREG(path.lstat().st_mode):
-            raise PackError(f"{name}: not a regular file")
-        with path.open("rb") as handle:
+        descriptor = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+        with os.fdopen(descriptor, "rb") as handle:
+            if not stat.S_ISREG(os.fstat(handle.fileno()).st_mode):
+                raise PackError(f"{name}: not a regular file")
             data = handle.read(limit + 1)
     except OSError as error:
         raise PackError(f"{name}: cannot be read") from error
@@ -110,7 +112,7 @@ def _text(data: dict[str, Any], field: str, limit: int, where: str = MANIFEST) -
 
 
 def _key(value: Any, field: str) -> str:
-    if not isinstance(value, str) or not KEY_PATTERN.match(value):
+    if not isinstance(value, str) or not KEY_PATTERN.fullmatch(value):
         raise PackError(f"{MANIFEST}: {field} must match {KEY_PATTERN.pattern}")
     return value
 
@@ -119,7 +121,9 @@ def _manifest(directory: Path) -> dict[str, Any]:
     try:
         text = _read_file(directory, MANIFEST, MAX_MANIFEST_BYTES)
         data = json.loads(text, object_pairs_hook=_reject_duplicates)
-    except json.JSONDecodeError as error:
+    except PackError:
+        raise
+    except (ValueError, RecursionError) as error:  # JSONDecodeError, huge ints, deep nesting
         raise PackError(f"{MANIFEST}: invalid JSON") from error
     if not isinstance(data, dict) or set(data) != _TOP_FIELDS:
         raise PackError(f"{MANIFEST}: must be an object with exactly {sorted(_TOP_FIELDS)}")
@@ -175,7 +179,7 @@ def load_pack(directory: Path) -> SkillPack:
     if key != directory.name:
         raise PackError(f"{MANIFEST}: key {key!r} must equal the directory name")
     version = data["version"]
-    if not isinstance(version, str) or not VERSION_PATTERN.match(version):
+    if not isinstance(version, str) or not VERSION_PATTERN.fullmatch(version):
         raise PackError(f"{MANIFEST}: version must be semantic (X.Y.Z)")
     return SkillPack(
         key=key,

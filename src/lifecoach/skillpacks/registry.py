@@ -38,15 +38,18 @@ class PackRegistry:
                 self._load(directory)
 
     def _load(self, root: Path) -> None:
-        for path in sorted(root.iterdir())[:MAX_PACKS]:
-            if path.name.startswith(".") or not path.is_dir():
-                continue
+        entries = [p for p in sorted(root.iterdir()) if not p.name.startswith(".") and p.is_dir()]
+        for path in entries[MAX_PACKS:]:
+            self.problems.append(PackProblem(path.name[:80], f"more than {MAX_PACKS} packs"))
+        for path in entries[:MAX_PACKS]:
             try:
                 pack = load_pack(path)
             except PackError as error:
-                self.problems.append(PackProblem(path.name, str(error)))
+                self.problems.append(PackProblem(path.name[:80], str(error)))
                 _log.warning("Skipped skill pack %s: %s", path.name, error)
             else:
+                if pack.key in self._packs:
+                    _log.warning("Skill pack %s overrides an earlier pack", pack.key)
                 self._packs[pack.key] = pack
 
     def get(self, key: str) -> SkillPack | None:
