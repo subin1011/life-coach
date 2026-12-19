@@ -111,3 +111,47 @@ PostgreSQL both run it unchanged.
 - Legacy local goals have no `updated_at`; they can be updated with a `None` token and get their
   first token on that write (so a `None`-token create over such a row cannot be told apart).
 - A user must already have a `users` row (provisioned by auth, T09/T10) before writing cloud data.
+
+## Lookups, paging and idempotency (T18)
+
+- **Single goal.** `Repository.get_goal(goal_id)` is a primary-key plus owner lookup in PostgreSQL
+  and one id match in the file store. `CoachService` uses it for every by-id use-case; only the
+  weekly review and reports still call `list_goals()`.
+- **Paging.** `list_goals` takes `limit` (1..100, default 50) and an opaque `cursor`, and returns
+  `next_cursor` (`None` on the last page). The service builds a frozen `GoalQuery` (status, domain,
+  include_archived, `after`, `limit`) and calls `Repository.query_goals`, which filters in the
+  store and sorts by id explicitly: PostgreSQL runs
+  `WHERE ... AND id COLLATE "C" > :after ORDER BY id COLLATE "C" LIMIT :limit + 1` (index
+  `goals_user_id_c_idx`), the file store sorts in Python; both are code-point order. The cursor is
+  `v1.` plus url-safe base64 of the last id: a bookmark, not a token, so it carries no user data and
+  does not require a ULID (legacy 8-hex ids exist). Clients repeat the same filters on every page.
+  Keyset paging is stable under concurrent inserts only for ids that sort after the cursor; a goal
+  whose id sorts before it is not revisited.
+- **Idempotency keys.** `create_goal` and `check_in` accept an optional `idempotency_key`
+  (1-128 of `A-Za-z0-9_.:-`). The scope is user, store and tool. The service fingerprints the
+  tool's validated arguments (SHA-256 of canonical JSON: sorted keys, ISO dates, float values,
+  `goal_id` included for `check_in`, never the key) and calls the single port operation
+  `Repository.run_idempotent(tool, key, fingerprint, operation, ref)`. The same key and
+  fingerprint returns the originally stored response and writes nothing, even if the goal changed
+  since; the same key with other arguments is `CONFLICT`. A call that fails (validation, not found,
+  conflict) does not consume its key. Replays skip the goal-state checks on purpose: the first call
+  already passed them.
+  - *PostgreSQL:* one transaction inserts the `idempotency_keys` row (`ON CONFLICT DO NOTHING` on
+    `(user_id, tool, key)`; a concurrent caller waits, then reads the winner's response), runs the
+    operation (the check-in insert, the done-mark and the goal insert all go through the same
+    transaction), and stores the response. Exactly one write, atomically.
+  - *File store:* single-process and unlocked, as for every write in that store. It reserves the key
+    in `idempotency.json` (fingerprint and, for `create_goal`, the pre-allocated goal id), writes the
+    goal or check-in, then stores the response. A crash in between leaves a reservation that the
+    next call resumes: the goal id is reused (an existing goal with it counts as done) and a
+    check-in is found by the `idempotency_key` stored on it (also a column on `check_ins`), so
+    neither a duplicate nor a lost record results. Two racing processes or threads are not
+    protected.
+  - Retention: keys are never purged yet; `created_at` makes a later purge job possible.
+  - `idempotentHint` stays `false` on both tools because deduplication only applies when the client
+    sends a key.
+- **Optimistic concurrency for clients.** `GoalOut.updated_at` is the version. `update_goal` and
+  `archive_goal` take `expected_updated_at` (timezone required); the service compares it with the
+  version it just read (after not found, archived and draft checks, before SMART validation) and
+  raises `CONFLICT` without writing. `save_goal` still enforces the version atomically. Archiving
+  an already archived goal stays idempotent and ignores the value.
