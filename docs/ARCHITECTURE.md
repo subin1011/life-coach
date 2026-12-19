@@ -284,3 +284,5 @@ cloud reader makes one `get_progress` call per active goal (N+1), which is fine 
 count. Logic: `lifecoach/combined.py`; client: `lifecoach/cloud_client.py`; tool:
 `lifecoach/mcp/combined_tools.py`.
 
+## Source switch (T30)
+Tools take an optional `source`; the local server adds `get/set/clear_source_preference`; the CLI adds `lifecoach source show|set|clear` and `--source`. Preference tools and the `source` command bypass routing so a corrupt file can be repaired.

@@ -41,7 +41,10 @@ def register_data_tools(
     @requires_scope(DATA_DELETE)
     @report_errors
     def delete_my_data(confirm: str, source: SourceArg = None) -> DeletionOut:
-        """PERMANENTLY erase all of the user's goals, check-ins and drafts. This cannot be undone.
+        """PERMANENTLY erase all of the user's goals, check-ins and drafts in one store.
+
+        Only the store named by source (or the saved default) is erased; the other store is
+        untouched. This cannot be undone.
 
         Before calling this, offer export_my_data and get the user's explicit go-ahead in their
         own words; never call it on your own initiative. confirm must be exactly

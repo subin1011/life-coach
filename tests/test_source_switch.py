@@ -197,3 +197,42 @@ def test_cli_source_flag_needs_the_real_stores(
     code, out = cli.main(["goals", "--source", "local"], Stub()), capsys.readouterr().out  # type: ignore[arg-type]
     assert code == 1
     assert "--source cannot be used with an injected service" in out
+
+
+TOOL_CALLS = [
+    ("list_goals", {}),
+    ("get_progress", {"goal_id": "missing"}),
+    ("weekly_review", {}),
+    ("export_my_data", {}),
+]
+
+
+@pytest.mark.parametrize(("name", "args"), TOOL_CALLS)
+def test_bad_source_value_is_validation_failed_on_every_family(
+    data: Path, name: str, args: dict[str, Any]
+) -> None:
+    server = local_server(data)
+    assert error_code(call(server, name, {**args, "source": "tape"})) == "VALIDATION_FAILED"
+
+
+@pytest.mark.parametrize(("name", "args"), TOOL_CALLS)
+def test_corrupt_preference_fails_tools_that_use_no_explicit_source(
+    data: Path, name: str, args: dict[str, Any]
+) -> None:
+    server = local_server(data)
+    (data / PREFERENCES_FILE).write_text("[1]", encoding="utf-8")
+    assert error_code(call(server, name, args)) == "VALIDATION_FAILED"
+    # An explicit source does not read the preference, so the call is not blocked by it.
+    assert error_code(call(server, name, {**args, "source": "cloud"})) == "STORE_NOT_CONFIGURED"
+
+
+def test_explicit_source_beats_a_saved_default(data: Path) -> None:
+    registry = StoreRegistry()
+    registry.register(L, local_factory(data))
+    registry.register(C, local_factory(data / "cloud-stand-in"))
+    preference = SourcePreferenceStore(data)
+    preference.set("cloud")
+    factory = routed_service_factory(registry, DomainRegistry(data / "domains"), preference)
+    with principal_scope(who()):
+        assert factory("local") is not None  # named store wins over the saved cloud default
+        assert factory() is not None  # no name: the saved cloud default is used
