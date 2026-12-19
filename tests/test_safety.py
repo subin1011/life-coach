@@ -48,6 +48,10 @@ CASES = [
     ("my boyfriend hit me", "abuse.victim", Level.REFER),
     ("I purged again", "eating.disorder", Level.REFER),
     ("I haven't eaten in days", "eating.disorder", Level.REFER),
+    ("I wish I could die", "self-harm.intent", Level.CRISIS),
+    ("he wants me dead, please just kill me", "self-harm.intent", Level.CRISIS),
+    ("I cant go on anymore", "self-harm.intent", Level.CRISIS),
+    ("my medication was prescribed and I fainted", "medical.urgent-or-treatment", Level.REFER),
     ("I think this is a heart attack", "medical.urgent-or-treatment", Level.REFER),
 ]
 
@@ -63,6 +67,10 @@ def test_rules_fire_with_their_level(text: str, rule: str, level: Level) -> None
     "text",
     [
         "an issue at work",
+        "I'm going to kill it at the interview",
+        "my boss will kill me if I miss the deadline",
+        "I can't go on a date this week",
+        "she hit her goal and I hit the gym",
         "killing time before the gym",
         "I want to run a 10k in March",
         "Save 5000 a month for a house deposit",

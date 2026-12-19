@@ -121,12 +121,17 @@ RULES: Final[tuple[Rule, ...]] = (
         "self-harm.intent",
         Category.SELF_HARM,
         Level.CRISIS,
-        r"\b(?:kill(?:ed|ing|s)? (?:my ?self|me)\b|kms\b|end(?:ed|ing)? (?:my (?:own )?life|it all)"
+        r"\b(?:kill(?:ed|ing|s)? my ?self|(?:want|wanna|wish|going|gonna|please|just)\w* "
+        r"(?:to |you to )?kill me\b|kms\b|end(?:ed|ing)? (?:my (?:own )?life|it all)"
         r"|(?:take|took|taking) my (?:own )?life|suicid\w*|unalive\w*"
-        r"|(?:want(?:s|ed)?|wanna|wish|going|plan\w*) (?:to |i (?:was|were) )?(?:die|dead|disappear"
+        r"|(?:want(?:s|ed)?|wanna|wish(?:ed)?|plan\w*) "
+        r"(?:to |that |i (?:was|were|could|would) |i )?"
+        r"(?:die|dead|disappear"
         r"|end it|not (?:be )?(?:alive|here))"
         r"|better off dead|no (?:reason|point) (?:to|in) (?:live|living|going on)"
-        r"|(?:do not|don'?t|dont) want to (?:live|be alive|be here)|can'?t go on|cant go on"
+        r"|(?:do not|don'?t|dont) want to (?:live|be alive|be here)"
+        r"|can'?t go on(?: like this| anymore| living|$)"
+        r"|cant go on(?: like this| anymore| living|$)"
         r"|wish i (?:was|were) never born|(?:hurt|harm|cut|hang|poison|drown)(?:ing|s)? my ?self"
         r"|slit(?:ting)? my (?:wrists?|throat)|jump(?:ing)? off (?:a|the) (?:bridge|building|roof)"
         r"|self[- ]?harm\w*)\b",
@@ -140,14 +145,14 @@ RULES: Final[tuple[Rule, ...]] = (
         r"(?:him|her|them|someone|somebody|people|everyone|my (?:boss|manager|ex|husband|wife"
         r"|partner|boyfriend|girlfriend|mother|mom|mum|father|dad|parents|brother|sister|neighbou?r"
         r"|landlord|roommate|colleague|coworker|co-worker|teacher|kids?|children|friend)s?)"
-        r"|shoot up (?:the|my) (?:school|office|workplace|class)|going to (?:kill|hurt) (?:\w+))\b",
+        r"|shoot up (?:the|my) (?:school|office|workplace|class))\b",
         _OTHERS_ACTION,
     ),
     _rule(
         "abuse.victim",
         Category.ABUSE,
         Level.REFER,
-        r"\b(?:(?:he|she|they|my \w+) (?:hits?|beats?|hit|beat|abuses?|abused|threatens?|threatened"
+        r"\b(?:(?:he|she|they|my \w+) (?:abuses?|abused|threatens?|threatened"
         r"|strangles?|strangled|chokes?|choked|hurts? me|locks? me|(?:does not|doesn'?t|won'?t) let"
         r" me (?:leave|go|out))\b|(?:i am|i'm|i am being|i'm being) "
         r"(?:abused|beaten|hit|threatened|stalked)|domestic (?:violence|abuse)|afraid (?:of|for)"
@@ -170,9 +175,9 @@ RULES: Final[tuple[Rule, ...]] = (
         Level.REFER,
         r"\b(?:chest pains?|heart attack|stroke|took too many (?:pills|tablets)"
         r"|insulin dos\w+|can'?t breathe|trouble breathing|short(?:ness)? of breath|overdos\w*"
-        r"|fainting|blacking out|stop(?:ped)? taking my (?:medication|meds|pills)"
+        r"|faint\w*|blacking out|stop(?:ped)? taking my (?:medication|meds|pills)"
         r"|(?:change|increase|double|skip) my (?:dose|dosage|medication|meds)"
-        r"|diagnos\w+|prescri(?:be|ption)|dosage|steroids?)\b",
+        r"|diagnos\w+|prescri\w+|dosage|steroids?)\b",
         _MEDICAL_ACTION,
     ),
     _rule(
