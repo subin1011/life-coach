@@ -10,7 +10,12 @@ from lifecoach.skillpacks.pack import PackError, SkillPack, load_pack
 
 BUILTIN_DIR = Path(__file__).parent / "builtin"
 MAX_PACKS = 50
+RESERVED_PREFIX = "safety"  # keys "safety" and "safety-*" belong to built-in packs
 _log = logging.getLogger(__name__)
+
+
+def _is_reserved(key: str) -> bool:
+    return key == RESERVED_PREFIX or key.startswith(RESERVED_PREFIX + "-")
 
 
 @dataclass(frozen=True)
@@ -26,18 +31,19 @@ class PackRegistry:
 
     An invalid pack is skipped and listed in :attr:`problems` instead of stopping the server.
     The remote server must pass no ``user_dir``: a process-wide directory would show one user's
-    private packs to every other user.
+    private packs to every other user. User packs named ``safety`` or ``safety-*`` are refused so
+    they cannot replace a built-in safety pack.
     """
 
     def __init__(self, user_dir: Path | None = None) -> None:
         """Load built-in packs, then any in ``user_dir``."""
         self._packs: dict[str, SkillPack] = {}
         self.problems: list[PackProblem] = []
-        for directory in (BUILTIN_DIR, user_dir):
+        for directory, user in ((BUILTIN_DIR, False), (user_dir, True)):
             if directory is not None and directory.is_dir():
-                self._load(directory)
+                self._load(directory, user=user)
 
-    def _load(self, root: Path) -> None:
+    def _load(self, root: Path, *, user: bool) -> None:
         try:
             entries = [
                 p for p in sorted(root.iterdir()) if not p.name.startswith(".") and p.is_dir()
@@ -49,6 +55,10 @@ class PackRegistry:
         for path in entries[MAX_PACKS:]:
             self.problems.append(PackProblem(path.name[:80], f"more than {MAX_PACKS} packs"))
         for path in entries[:MAX_PACKS]:
+            if user and _is_reserved(path.name):
+                self.problems.append(PackProblem(path.name[:80], "reserved for built-in packs"))
+                _log.warning("Skipped user skill pack %s: reserved name", path.name)
+                continue
             try:
                 pack = load_pack(path)
             except PackError as error:
