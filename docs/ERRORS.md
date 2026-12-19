@@ -14,6 +14,7 @@ rename or reuse one, only add.
 | `UNAUTHENTICATED` | `UnauthenticatedError` | No valid credentials | `current_principal()` with no principal (T09); missing/invalid bearer token on `/mcp` (HTTP 401, T10) |
 | `RATE_LIMITED` | `RateLimitedError` | Usage limit exceeded | Every tool call on `/mcp`: per-user sliding window, `LIFECOACH_RATE_LIMIT_CALLS` per `LIFECOACH_RATE_LIMIT_WINDOW_SECONDS` (T13); `retry_after_seconds` on the exception |
 | `STORE_NOT_CONFIGURED` | `StoreNotConfiguredError` | The requested store (e.g. cloud) has no backend configured | `StoreRegistry.get` for an unregistered kind (cloud until `postgres_factory` is registered) |
+| `SOURCE_REQUIRED` | `SourceRequiredError` | Both stores are configured and neither the call nor the saved preference names one (ADR-0004) | `routing.resolve_source` (T27) |
 | `CONFLICT` | `ConflictError` | Stale version or duplicate write | `Repository.save_goal`: stale `updated_at`, or an id that already exists (T08); `update_goal`/`check_in`/`get_progress` on an archived goal; `update_goal`/`archive_goal` with a stale `expected_updated_at` (nothing is written; reload and retry); an `idempotency_key` reused with different arguments (`Repository.run_idempotent`, T18) |
 
 Reserved codes have no service path yet; a test proves each maps to its code and the wire shape.
