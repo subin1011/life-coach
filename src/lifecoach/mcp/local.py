@@ -9,6 +9,7 @@ from lifecoach.domains import DomainRegistry
 from lifecoach.mcp.goal_tools import service_factory_for
 from lifecoach.mcp.guidance import COACHING_FLOW
 from lifecoach.mcp.server import build_server
+from lifecoach.observability import configure_logging
 from lifecoach.settings import get_settings
 from lifecoach.storage import StoreKind, StoreRegistry
 
@@ -21,7 +22,9 @@ def main() -> None:
 
     The process owner is the only caller of a stdio server, so it holds every scope.
     """
-    principal = local_principal(get_settings().local_user_id, ALL_SCOPES)
+    settings = get_settings()
+    configure_logging(settings.log_level)
+    principal = local_principal(settings.local_user_id, ALL_SCOPES)
     root = data_dir()
     factory = service_factory_for(
         StoreRegistry.for_local(root), StoreKind.LOCAL, DomainRegistry(root / "domains")

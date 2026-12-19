@@ -78,6 +78,11 @@ class Settings(BaseSettings):
     rate_limit_calls: int = Field(default=60, ge=1, le=100000)
     rate_limit_window_seconds: int = Field(default=60, ge=1, le=86400)
 
+    @field_validator("log_level", mode="before")
+    @classmethod
+    def _log_level_any_case(cls, value: object) -> object:
+        return value.strip().upper() if isinstance(value, str) else value
+
     @field_validator("local_user_id")
     @classmethod
     def _safe_local_user_id(cls, value: str) -> str:

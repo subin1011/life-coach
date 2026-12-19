@@ -13,6 +13,7 @@ from lifecoach.api import create_app
 from lifecoach.audit import InMemoryAuditSink
 from lifecoach.auth import AuthMethod, Principal, principal_scope
 from lifecoach.errors import RateLimitedError
+from lifecoach.mcp import local
 from lifecoach.mcp.guardrails import Guardrails
 from lifecoach.observability import (
     REDACTED,
@@ -213,3 +214,17 @@ def test_create_app_configures_logging():
 def test_settings_rejects_unknown_log_level():
     with pytest.raises(ValueError, match="log_level"):
         Settings(log_level="LOUD")
+
+
+def test_log_level_is_case_insensitive():
+    assert Settings(log_level=" debug ").log_level == "DEBUG"
+
+
+def test_local_stdio_server_configures_logging(monkeypatch):
+    calls = []
+    monkeypatch.setattr(local, "configure_logging", calls.append)
+    monkeypatch.setattr(
+        local, "build_server", lambda *a, **k: type("S", (), {"run": lambda *a, **k: None})()
+    )
+    local.main()
+    assert calls == [Settings().log_level]

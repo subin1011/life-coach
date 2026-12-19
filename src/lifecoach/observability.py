@@ -27,7 +27,7 @@ _SENSITIVE_WORDS: Final = (
 
 # Order matters: whole-token patterns first, then key/value pairs, then e-mail addresses.
 _PATTERNS: Final[tuple[tuple[re.Pattern[str], str], ...]] = (
-    (re.compile(r"eyJ[\w-]+(?:\.[\w-]*){0,2}"), REDACTED),  # JWT, even if truncated
+    (re.compile(r"(?<![\w-])eyJ[\w-]+(?:\.[\w-]*){0,2}"), REDACTED),  # JWT, even if truncated
     (re.compile(r"\b(?:sk|pk|ghp|gho|ghs|xox[abp])[-_][A-Za-z0-9_-]{16,}"), REDACTED),  # API keys
     (re.compile(r"\bAKIA[0-9A-Z]{16}\b"), REDACTED),  # AWS access key id
     (re.compile(r"(?i)\b(bearer|basic)\s+[\w.~+/=-]+"), rf"\1 {REDACTED}"),
@@ -125,8 +125,8 @@ def configure_logging(level: str = "INFO", stream: TextIO | None = None) -> logg
     """Install the redacting JSON handler on the root logger; safe to call repeatedly.
 
     A previous handler of ours is replaced, so calling again only changes level or stream.
-    Messages are redacted when the record is created (a log-record factory) and tracebacks by the
-    handler's filter and formatter, so a logger with its own handler is covered too. Uvicorn's
+    Messages are redacted when the record is created (a log-record factory), so a logger with its
+    own handler is covered; tracebacks are redacted by our handler only. Uvicorn's
     loggers are rerouted here. ``extra=`` fields are not rendered (they cannot leak).
     """
     root = logging.getLogger()
