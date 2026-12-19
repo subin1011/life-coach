@@ -47,7 +47,7 @@ QUESTIONS: dict[IssueCode, str] = {
     IssueCode.DEADLINE_NOT_AFTER_START: (
         "The deadline is not after the start date. What later date works?"
     ),
-    IssueCode.DEADLINE_IN_PAST: "The deadline has passed. What future deadline do you want?",
+    IssueCode.DEADLINE_IN_PAST: "The deadline is not in the future. What later one works?",
     IssueCode.HORIZON_TOO_LONG: (
         "The goal spans more than a year. What deadline within a year of the start suits "
         "a first stage?"
@@ -98,7 +98,7 @@ class GapReport:
 
     @property
     def ready(self) -> bool:
-        """True when nothing is missing or inconsistent (as of the ``today`` analysed)."""
+        """True when no gap was found. Without ``today`` the clock rules were not checked."""
         return not self.gaps
 
     def to_dict(self) -> dict[str, Any]:
@@ -120,7 +120,9 @@ def _contract_gaps(draft: DraftGoal) -> list[Gap]:
     raw = {k: v for k, v in draft.to_dict().items() if k not in ("notes", "provenance")}
     raw["state"] = GoalState.FORMATTED.value
     issues: list[Issue] = validate_formatted_goal(raw)
-    return [_gap(i.code, i.pointer.lstrip("/")) for i in issues if i.code in QUESTIONS]
+    # Direct lookup: a draft is structurally valid, so every issue left is a gap with a question.
+    # A new contract code without a question fails loudly here rather than reading as "ready".
+    return [_gap(i.code, i.pointer.lstrip("/")) for i in issues]
 
 
 def _time_gaps(draft: DraftGoal, today: date) -> list[Gap]:
