@@ -7,7 +7,7 @@ rename or reuse one, only add.
 
 | Code | Exception | Meaning | Raised today by |
 | --- | --- | --- | --- |
-| `GOAL_NOT_FORMATTED` | `GoalNotFormattedError` | Goal state is not `formatted` | `update_goal`, `check_in` and `get_progress` on a draft goal (central gate: T25); an archived goal is `CONFLICT` |
+| `GOAL_NOT_FORMATTED` | `GoalNotFormattedError` | Goal state is not `formatted` | `get_goal`, `update_goal`, `archive_goal`, `check_in`, `plan_milestones` and `get_progress` (and the `goal` resource) on a draft goal, complete or not (central gate: T25); drafts are left out of listings, reports and reviews; an archived goal is `CONFLICT` |
 | `NOT_FOUND` | `NotFoundError` | Goal or domain missing, or not visible to the caller | `add_goal` (domain), `get_goal`/`update_goal`/`archive_goal`/`check_in`/`get_progress` (goal), `weekly_review` (domain), `Repository.add_check_in` / `save_goal` (unknown goal) |
 | `VALIDATION_FAILED` | `ValidationFailedError` | Input is invalid, e.g. a goal that is not SMART; `issues` lists each problem | `add_goal`, `update_goal`, `check_in` (non-finite value, note over 2000 characters); `list_goals` (limit outside 1..100, malformed cursor); `add_goal`/`check_in` (malformed `idempotency_key`); `update_goal`/`archive_goal` (`expected_updated_at` without a timezone) (T18) |
 | `FORBIDDEN` | `ForbiddenError` | Authenticated but not allowed | `Principal.require_scope` (T09); every tool declares a scope via `@requires_scope` (T11, [IdP setup](IDP_SETUP.md)) |

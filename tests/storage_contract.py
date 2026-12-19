@@ -76,6 +76,23 @@ class RepositoryContract:
             "origin-1",
         )
 
+    def test_queries_never_return_drafts_and_hide_archived_by_default(
+        self, make_repo: MakeRepo
+    ) -> None:
+        repo = make_repo("alice")
+        formatted = repo.save_goal(make_goal(1))
+        repo.save_goal(make_goal(2, state=GoalState.DRAFT))
+        archived = repo.save_goal(make_goal(3, state=GoalState.ARCHIVED))
+        assert repo.query_goals(GoalQuery()).items == (formatted,)
+        both = repo.query_goals(GoalQuery(include_archived=True)).items
+        assert both == (formatted, archived)
+
+    def test_is_draft_is_false_for_formatted_and_missing_goals(self, make_repo: MakeRepo) -> None:
+        repo = make_repo("alice")
+        formatted = repo.save_goal(make_goal(2))
+        assert not repo.is_draft(formatted.id)
+        assert not repo.is_draft("missing")
+
     def test_the_store_stamps_its_own_source(self, make_repo: MakeRepo) -> None:
         other = GoalSource.CLOUD if self.store_source is GoalSource.LOCAL else GoalSource.LOCAL
         repo = make_repo("alice")

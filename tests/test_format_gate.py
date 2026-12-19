@@ -9,7 +9,7 @@ from lifecoach.errors import GoalNotFormattedError, NotFoundError
 from lifecoach.localfile import DraftGoal
 from lifecoach.models import GoalState
 from lifecoach.service import CoachService, GoalChanges, GoalSpec
-from lifecoach.storage import LocalGoalStore
+from lifecoach.storage import LocalGoalStore, Repository
 from lifecoach.storage.base import GoalQuery
 
 
@@ -29,23 +29,30 @@ def draft_id(request, service: CoachService, store: LocalGoalStore) -> str:
     return store.save_goal(replace(store.get_goal(made.id), state=GoalState.DRAFT)).id
 
 
-def test_every_tool_refuses_a_draft(service: CoachService, draft_id: str) -> None:
-    calls = [
-        lambda: service.get_goal(draft_id),
-        lambda: service.update_goal(draft_id, GoalChanges(title="New")),
-        lambda: service.archive_goal(draft_id),
-        lambda: service.check_in(draft_id, 1),
-        lambda: service.progress(draft_id),
-        lambda: service.plan_milestones(draft_id),
-    ]
-    for call in calls:
-        with pytest.raises(GoalNotFormattedError, match="format it first"):
-            call()
+TOOLS = {
+    "get_goal": lambda s, i: s.get_goal(i),
+    "update_goal": lambda s, i: s.update_goal(i, GoalChanges(title="New")),
+    "archive_goal": lambda s, i: s.archive_goal(i),
+    "check_in": lambda s, i: s.check_in(i, 1),
+    "progress": lambda s, i: s.progress(i),
+    "plan_milestones": lambda s, i: s.plan_milestones(i),
+}
 
 
-def test_unknown_id_is_still_not_found(service: CoachService) -> None:
+@pytest.mark.parametrize("tool", TOOLS)
+def test_every_tool_refuses_a_draft(service: CoachService, draft_id: str, tool: str) -> None:
+    with pytest.raises(GoalNotFormattedError, match="format it first"):
+        TOOLS[tool](service, draft_id)
+
+
+@pytest.mark.parametrize("tool", TOOLS)
+def test_unknown_id_is_still_not_found(service: CoachService, tool: str) -> None:
     with pytest.raises(NotFoundError):
-        service.get_goal("nope")
+        TOOLS[tool](service, "nope")
+
+
+def test_the_default_repository_has_no_hidden_drafts() -> None:
+    assert Repository.is_draft(object(), "any") is False  # type: ignore[arg-type]
 
 
 def test_drafts_stay_out_of_listings_reports_and_reviews(

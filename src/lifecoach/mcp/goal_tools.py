@@ -121,7 +121,8 @@ def register_goal_tools(
     ) -> GoalListOut:
         """List the user's goals one page at a time, oldest first, optionally by status and domain.
 
-        Archived goals are hidden unless include_archived is true. limit is 1 to 100 (default
+        Archived goals are hidden unless include_archived is true; drafts (not yet formatted) are
+        never listed. limit is 1 to 100 (default
         50). When next_cursor is not null, pass it back as cursor, with the same status, domain,
         include_archived and limit, to get the next page; null means the last page. A goal
         created while paging shows up only if it sorts after the cursor. Fails with
@@ -132,7 +133,10 @@ def register_goal_tools(
     @requires_scope(GOALS_READ)
     @report_errors
     def get_goal(goal_id: str) -> GoalOut:
-        """Get one goal by id. Fails with NOT_FOUND when it does not exist."""
+        """Get one goal by id.
+
+        Fails with NOT_FOUND when it does not exist and GOAL_NOT_FORMATTED for a draft.
+        """
         return service_factory().get_goal(goal_id)
 
     @requires_scope(GOALS_WRITE)
@@ -167,8 +171,8 @@ def register_goal_tools(
 
         Archiving is permanent in this version and safe to repeat. Pass expected_updated_at (the
         updated_at you last read, with its timezone) to fail with CONFLICT, writing nothing, if
-        the goal changed since; it is ignored for a goal that is already archived. A
-        timezone-less value fails with VALIDATION_FAILED.
+        the goal changed since; it is ignored for a goal that is already archived. A draft fails
+        with GOAL_NOT_FORMATTED. A timezone-less value fails with VALIDATION_FAILED.
         """
         return service_factory().archive_goal(goal_id, expected_updated_at)
 
