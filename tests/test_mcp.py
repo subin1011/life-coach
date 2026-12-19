@@ -64,7 +64,7 @@ def test_ping_is_listed_read_only_and_answers_pong() -> None:
     assert result.content[0].text == "pong"
 
 
-def test_local_main_serves_stdio(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_local_main_serves_stdio(monkeypatch: pytest.MonkeyPatch, tmp_path: Any) -> None:
     calls: list[str] = []
     seen: list[str] = []
 
@@ -75,9 +75,10 @@ def test_local_main_serves_stdio(monkeypatch: pytest.MonkeyPatch) -> None:
 
     monkeypatch.setattr(FastMCP, "run", fake_run)
     monkeypatch.setenv("LIFECOACH_LOCAL_USER_ID", "solo")
+    monkeypatch.setenv("LIFECOACH_DATA_DIR", str(tmp_path / "data"))
     get_settings.cache_clear()
     try:
-        local.main()
+        assert local.main() == 0
     finally:
         get_settings.cache_clear()
     assert calls == ["stdio"]
@@ -94,7 +95,10 @@ async def _stdio_roundtrip(command: list[str]) -> tuple[str, list[str]]:
         return init.serverInfo.name, [t.name for t in tools.tools]
 
 
-def test_local_module_answers_initialize_and_tools_list_over_stdio() -> None:
+def test_local_module_answers_initialize_and_tools_list_over_stdio(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Any
+) -> None:
+    monkeypatch.setenv("LIFECOACH_DATA_DIR", str(tmp_path / "data"))
     name, tools = asyncio.run(
         asyncio.wait_for(_stdio_roundtrip([sys.executable, "-m", "lifecoach.mcp.local"]), 60)
     )
