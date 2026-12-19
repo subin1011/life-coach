@@ -8,7 +8,7 @@
 
 ## Weekly targets
 
-The numbers here are starting points, not rules. Set targets for actions, not outcomes. A typical week might be: 5 quality applications, 3 messages
+The numbers here are illustrative starting points to adjust with the person, not market data. Set targets for actions, not outcomes. A typical week might be: 5 quality applications, 3 messages
 to people in target companies, 1 conversation, 2 hours of skill practice. Adjust to the person's
 time. A few tailored applications usually beat many copy-paste ones.
 

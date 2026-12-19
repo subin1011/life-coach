@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import json
 import re
 from pathlib import Path
 
@@ -41,6 +42,7 @@ def body(pack: SkillPack, section_id: str) -> str:
 
 def test_career_pack_is_valid_and_covers_career_domain(career: SkillPack) -> None:
     assert career.domains == ("career",)
+    assert all(DomainRegistry().get(key) for key in career.domains)
     assert {s.id for s in career.sections} == REQUIRED_SECTIONS
 
 
@@ -74,7 +76,8 @@ def test_pack_text_has_no_contact_details_or_urls(career: SkillPack) -> None:
 
 def test_every_section_file_is_listed() -> None:
     files = {p.name for p in (BUILTIN_DIR / "career").glob("*.md")}
-    assert files == {f"{section}.md" for section in REQUIRED_SECTIONS}
+    manifest = json.loads((BUILTIN_DIR / "career" / "pack.json").read_text(encoding="utf-8"))
+    assert files == {section["file"] for section in manifest["sections"]}
 
 
 def test_pack_names_real_tools_and_never_promises_results(

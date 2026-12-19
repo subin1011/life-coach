@@ -18,5 +18,6 @@ for a steady rhythm such as one piece every two weeks, not a burst.
 
 ## Track it
 
-Count conversations held and follow-ups sent. Note what each person said and any promised next
-step. Do not collect or share anyone's private details beyond what is needed.
+Count conversations held and follow-ups sent. Note only the next step you promised or were promised.
+Keep notes in the conversation or the person's own tracker, never in goal or milestone text, and
+do not collect or share anyone's private details beyond what is needed.
