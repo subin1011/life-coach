@@ -173,3 +173,21 @@ def test_tool_handlers_see_the_active_principal() -> None:
 
     with principal_scope(local_principal("solo")):
         assert asyncio.run(call()) == "solo"
+
+
+def test_http_goal_tools_are_omitted_when_auth_is_disabled() -> None:
+    from lifecoach.api import app as app_module  # noqa: PLC0415
+
+    seen: list[bool] = []
+    real = app_module.build_server
+
+    def spy(*args: Any, **kwargs: Any) -> FastMCP:
+        seen.append(kwargs.get("service_factory") is not None)
+        return real(*args, **kwargs)
+
+    app_module.build_server = spy  # type: ignore[assignment]
+    try:
+        create_app(_settings())
+    finally:
+        app_module.build_server = real
+    assert seen == [False]
