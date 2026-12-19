@@ -4,9 +4,11 @@ from __future__ import annotations
 
 import math
 from collections.abc import Callable
-from dataclasses import dataclass, replace
-from datetime import date
-from typing import Any, Final
+from dataclasses import asdict, dataclass, replace
+from datetime import date, datetime, timezone
+from typing import Any, Final, TypeVar
+
+from pydantic import BaseModel
 
 from lifecoach.domains import DomainRegistry
 from lifecoach.dto import (
@@ -32,14 +34,18 @@ from lifecoach.errors import (
 from lifecoach.frameworks import progress
 from lifecoach.frameworks.breakdown import milestones
 from lifecoach.frameworks.smart import dimension_of, validate_goal
+from lifecoach.idempotency import checked_key, fingerprint
 from lifecoach.ids import new_ulid
 from lifecoach.models import CheckIn, Domain, Goal, GoalState, GoalStatus
+from lifecoach.paging import DEFAULT_PAGE_SIZE, check_limit, decode_cursor, encode_cursor
 from lifecoach.storage import Repository
+from lifecoach.storage.base import Attempt, GoalQuery
 
 MILESTONE_COUNT = 4
 MAX_MILESTONES = 12
 MAX_NOTE_LENGTH = 2000
 _EDITABLE_STATUSES: Final = (GoalStatus.ACTIVE, GoalStatus.PAUSED)
+_Out = TypeVar("_Out", bound=BaseModel)
 
 
 @dataclass(frozen=True)
@@ -88,24 +94,33 @@ class CoachService:
         self._today = today
         self._new_id = new_id
 
-    def add_goal(self, spec: GoalSpec) -> GoalOut:
+    def add_goal(self, spec: GoalSpec, idempotency_key: str | None = None) -> GoalOut:
         """Create a goal after SMART validation.
 
-        Raises :class:`NotFoundError` for an unknown domain and
-        :class:`ValidationFailedError` when the goal is not SMART.
+        With an ``idempotency_key``, repeating the call with the same arguments returns the goal
+        as first created and writes nothing; the same key with other arguments is a
+        :class:`ConflictError`. Raises :class:`NotFoundError` for an unknown domain and
+        :class:`ValidationFailedError` when the goal is not SMART or the key is malformed.
         """
-        goal = self._draft(spec)
-        issues = validate_goal(goal, self._today())
-        if issues:
-            raise ValidationFailedError(issues)
-        return goal_out(self._repo.save_goal(goal))
+        key = checked_key(idempotency_key)
+        goal_id = self._new_id()
+        args = {**asdict(spec), "target_value": float(spec.target_value)}
+        args["start_value"] = float(spec.start_value)
+        return self._once(
+            "create_goal",
+            key,
+            args,
+            GoalOut,
+            lambda repo, attempt: self._create(repo, spec, attempt.ref or goal_id, attempt.resumed),
+            ref=goal_id,
+        )
 
     def check_smart(self, spec: GoalSpec) -> SmartCheckOut:
         """Report whether ``spec`` would be a SMART goal today, and what to fix; saves nothing.
 
         Raises :class:`NotFoundError` for an unknown domain.
         """
-        issues = validate_goal(self._draft(spec), self._today())
+        issues = validate_goal(self._draft(spec, self._new_id()), self._today())
         return SmartCheckOut(
             is_smart=not issues,
             issues=tuple(SmartIssueOut(dimension=dimension_of(i), message=i) for i in issues),
@@ -135,34 +150,45 @@ class CoachService:
         """One goal. Raises :class:`NotFoundError` when it does not exist."""
         return goal_out(self._find(goal_id))
 
-    def list_goals(
+    def list_goals(  # noqa: PLR0913 (each argument is one tool input)
         self,
         status: GoalStatus | None = None,
         domain: str | None = None,
         include_archived: bool = False,
+        limit: int = DEFAULT_PAGE_SIZE,
+        cursor: str | None = None,
     ) -> GoalListOut:
-        """Goals oldest first, optionally narrowed by status and domain.
+        """One page of goals, oldest first (id order), optionally narrowed by status and domain.
 
-        Archived goals are left out unless ``include_archived`` is true.
+        Archived goals are left out unless ``include_archived`` is true. ``cursor`` is the
+        ``next_cursor`` of the previous page, used with the same filters. Raises
+        :class:`ValidationFailedError` for a ``limit`` outside ``1..MAX_PAGE_SIZE`` or a malformed
+        cursor.
         """
-        goals = [
-            goal_out(g)
-            for g in self._repo.list_goals()
-            if (include_archived or g.state is not GoalState.ARCHIVED)
-            and status in (None, g.status)
-            and domain in (None, g.domain)
-        ]
-        return GoalListOut(items=tuple(goals))
+        check_limit(limit)
+        after = None if cursor is None else decode_cursor(cursor)
+        page = self._repo.query_goals(GoalQuery(status, domain, include_archived, after, limit))
+        last = page.items[-1].id if page.more else None
+        return GoalListOut(
+            items=tuple(goal_out(g) for g in page.items),
+            next_cursor=None if last is None else encode_cursor(last),
+        )
 
-    def update_goal(self, goal_id: str, changes: GoalChanges) -> GoalOut:
+    def update_goal(
+        self, goal_id: str, changes: GoalChanges, expected_updated_at: datetime | None = None
+    ) -> GoalOut:
         """Apply ``changes`` to a goal, re-checking that it is still SMART.
+
+        ``expected_updated_at`` is the ``updated_at`` the caller last saw; when it differs from the
+        stored version nothing is written and :class:`ConflictError` asks the caller to reload.
+        Naive datetimes raise :class:`ValidationFailedError`.
 
         Only ``active`` and ``paused`` can be set here (``done`` comes from reaching the target
         in a check-in). Raises :class:`NotFoundError`, :class:`GoalNotFormattedError` (draft),
         :class:`ConflictError` (archived, or changed by someone else meanwhile) and
         :class:`ValidationFailedError` (nothing to change, or the result is not SMART).
         """
-        goal = self._editable(goal_id)
+        goal = self._editable(goal_id, _checked_version(expected_updated_at))
         given = changes.given()
         if not given:
             raise ValidationFailedError(["Give at least one field to change."])
@@ -178,42 +204,44 @@ class CoachService:
             raise ValidationFailedError(issues)
         return goal_out(self._repo.save_goal(updated))
 
-    def archive_goal(self, goal_id: str) -> GoalOut:
+    def archive_goal(self, goal_id: str, expected_updated_at: datetime | None = None) -> GoalOut:
         """Retire a goal: hidden from listings, reports and reviews; its history is kept.
 
-        Idempotent. Raises :class:`NotFoundError` for an unknown goal.
+        Idempotent: an already archived goal is returned as it is, whatever ``expected_updated_at``
+        says. Otherwise a stale ``expected_updated_at`` raises :class:`ConflictError` and writes
+        nothing. Raises :class:`NotFoundError` for an unknown goal and
+        :class:`ValidationFailedError` for a naive datetime.
         """
+        expected = _checked_version(expected_updated_at)
         goal = self._find(goal_id)
         if goal.state is GoalState.ARCHIVED:
             return goal_out(goal)
+        _ensure_current(goal, expected)
         return goal_out(self._repo.save_goal(replace(goal, state=GoalState.ARCHIVED)))
 
-    def check_in(self, goal_id: str, value: float, note: str = "") -> CheckInOut:
+    def check_in(
+        self, goal_id: str, value: float, note: str = "", idempotency_key: str | None = None
+    ) -> CheckInOut:
         """Record progress; marks the goal done when the target is reached.
 
-        Raises :class:`NotFoundError` for an unknown goal,
-        :class:`GoalNotFormattedError` when the goal has not been formatted,
-        :class:`ConflictError` for an archived goal and :class:`ValidationFailedError` for a
-        non-finite value or an over-long note.
+        With an ``idempotency_key`` a repeat with the same arguments returns the original result
+        and records nothing (the check-in and the done-mark are one unit of work). Raises
+        :class:`NotFoundError` for an unknown goal, :class:`GoalNotFormattedError` when the goal
+        has not been formatted, :class:`ConflictError` for an archived goal and
+        :class:`ValidationFailedError` for a bad value, over-long note or malformed key.
         """
         if not math.isfinite(value):
             raise ValidationFailedError([f"Check-in value must be a finite number, got {value}."])
         if len(note) > MAX_NOTE_LENGTH:
             raise ValidationFailedError([f"Note must be at most {MAX_NOTE_LENGTH} characters."])
-        goal = self._find(goal_id)
-        if goal.state is GoalState.ARCHIVED:
-            raise ConflictError(f"Goal '{goal_id}' is archived and can no longer be changed.")
-        if goal.state is not GoalState.FORMATTED:
-            raise GoalNotFormattedError(
-                f"Goal '{goal_id}' is {goal.state.value}, not formatted; format it first."
-            )
-        entry = CheckIn(goal_id=goal_id, on=self._today(), value=value, note=note)
-        self._repo.add_check_in(entry)
-        rising = goal.target_value > goal.start_value
-        reached = value >= goal.target_value if rising else value <= goal.target_value
-        if reached:
-            self._mark_done(goal)
-        return CheckInOut(goal_id=entry.goal_id, on=entry.on, value=entry.value, note=entry.note)
+        key = checked_key(idempotency_key)
+        return self._once(
+            "check_in",
+            key,
+            {"goal_id": goal_id, "value": float(value), "note": note},
+            CheckInOut,
+            lambda repo, attempt: self._record(repo, goal_id, value, note, key, attempt.resumed),
+        )
 
     def progress(self, goal_id: str) -> ProgressOut:
         """Where one goal stands today (any status: active, paused or done).
@@ -268,20 +296,73 @@ class CoachService:
         """All configured life domains."""
         return [domain_out(domain) for domain in self._domains.all()]
 
-    def _mark_done(self, goal: Goal) -> None:
+    def _once(  # noqa: PLR0913, PLR0917 (one call site per tool; each argument is distinct)
+        self,
+        tool: str,
+        key: str | None,
+        args: dict[str, Any],
+        model: type[_Out],
+        operation: Callable[[Repository, Attempt], _Out],
+        ref: str | None = None,
+    ) -> _Out:
+        """Run ``operation`` directly, or at most once per ``key`` when there is one."""
+        if key is None:
+            return operation(self._repo, Attempt(ref))
+
+        def run(repo: Repository, attempt: Attempt) -> dict[str, Any]:
+            return operation(repo, attempt).model_dump(mode="json")
+
+        stored = self._repo.run_idempotent(tool, key, fingerprint(args), run, ref)
+        return model.model_validate(stored)
+
+    def _create(self, repo: Repository, spec: GoalSpec, goal_id: str, resumed: bool) -> GoalOut:
+        """Validate and store the goal; a resumed attempt that already stored it is done."""
+        existing = repo.get_goal(goal_id) if resumed else None
+        if existing is not None:
+            return goal_out(existing)
+        goal = self._draft(spec, goal_id)
+        issues = validate_goal(goal, self._today())
+        if issues:
+            raise ValidationFailedError(issues)
+        return goal_out(repo.save_goal(goal))
+
+    def _record(  # noqa: PLR0913, PLR0917 (the arguments of one check-in plus its context)
+        self,
+        repo: Repository,
+        goal_id: str,
+        value: float,
+        note: str,
+        key: str | None,
+        resumed: bool,
+    ) -> CheckInOut:
+        """Store the check-in and, when the target is reached, mark the goal done.
+
+        A resumed attempt first looks for the check-in its predecessor stored under ``key``.
+        """
+        goal = _get(repo, goal_id)
+        entry = _stored_check_in(repo, goal_id, key) if resumed else None
+        if entry is None:
+            _ensure_open(goal)
+            entry = CheckIn(goal_id, self._today(), value, note, key)
+            repo.add_check_in(entry)
+        if _reached(goal, entry.value) and goal.state is not GoalState.ARCHIVED:
+            self._mark_done(repo, goal)
+        return CheckInOut(goal_id=entry.goal_id, on=entry.on, value=entry.value, note=entry.note)
+
+    def _mark_done(self, repo: Repository, goal: Goal) -> None:
         """Mark ``goal`` done; if it changed since it was read, re-read once and retry.
 
         The check-in is already stored, so a lost race must not surface as a failed check-in.
         """
         try:
-            self._repo.save_goal(_with_status(goal, GoalStatus.DONE))
+            repo.save_goal(_with_status(goal, GoalStatus.DONE))
         except ConflictError:
-            self._repo.save_goal(_with_status(self._find(goal.id), GoalStatus.DONE))
+            repo.save_goal(_with_status(_get(repo, goal.id), GoalStatus.DONE))
 
-    def _draft(self, spec: GoalSpec) -> Goal:
+    def _draft(self, spec: GoalSpec, goal_id: str) -> Goal:
         self._domain(spec.domain)
         return Goal(
-            id=self._new_id(),
+            id=goal_id,
             domain=spec.domain,
             title=spec.title,
             unit=spec.unit,
@@ -298,21 +379,15 @@ class CoachService:
         except KeyError as error:
             raise NotFoundError(str(error.args[0])) from None
 
-    def _editable(self, goal_id: str) -> Goal:
+    def _editable(self, goal_id: str, expected: datetime | None = None) -> Goal:
+        """The goal if it can be edited: not archived, formatted and (if given) at ``expected``."""
         goal = self._find(goal_id)
-        if goal.state is GoalState.ARCHIVED:
-            raise ConflictError(f"Goal '{goal_id}' is archived and can no longer be changed.")
-        if goal.state is not GoalState.FORMATTED:
-            raise GoalNotFormattedError(
-                f"Goal '{goal_id}' is {goal.state.value}, not formatted; format it first."
-            )
+        _ensure_open(goal)
+        _ensure_current(goal, expected)
         return goal
 
     def _find(self, goal_id: str) -> Goal:
-        for goal in self._repo.list_goals():
-            if goal.id == goal_id:
-                return goal
-        raise NotFoundError(f"No goal with id '{goal_id}'")
+        return _get(self._repo, goal_id)
 
     def _report(self, goal: Goal) -> ProgressOut:
         today = self._today()
@@ -330,3 +405,50 @@ class CoachService:
 
 def _with_status(goal: Goal, status: GoalStatus) -> Goal:
     return replace(goal, status=status)
+
+
+def _get(repo: Repository, goal_id: str) -> Goal:
+    goal = repo.get_goal(goal_id)
+    if goal is None:
+        raise NotFoundError(f"No goal with id '{goal_id}'")
+    return goal
+
+
+def _ensure_open(goal: Goal) -> None:
+    """Raise unless ``goal`` is formatted and not archived (the gate for every change)."""
+    if goal.state is GoalState.ARCHIVED:
+        raise ConflictError(f"Goal '{goal.id}' is archived and can no longer be changed.")
+    if goal.state is not GoalState.FORMATTED:
+        raise GoalNotFormattedError(
+            f"Goal '{goal.id}' is {goal.state.value}, not formatted; format it first."
+        )
+
+
+def _checked_version(expected: datetime | None) -> datetime | None:
+    """``expected`` as aware UTC; a naive datetime is a :class:`ValidationFailedError`."""
+    if expected is None:
+        return None
+    if expected.tzinfo is None or expected.utcoffset() is None:
+        raise ValidationFailedError(
+            ["expected_updated_at must include a timezone; send the updated_at you read."]
+        )
+    return expected.astimezone(timezone.utc)
+
+
+def _ensure_current(goal: Goal, expected: datetime | None) -> None:
+    """Raise :class:`ConflictError` when the caller's version is not the stored one."""
+    if expected is not None and goal.updated_at != expected:
+        raise ConflictError(
+            f"Goal '{goal.id}' was changed since you read it (expected_updated_at is stale); "
+            "reload it with get_goal and retry."
+        )
+
+
+def _reached(goal: Goal, value: float) -> bool:
+    rising = goal.target_value > goal.start_value
+    return value >= goal.target_value if rising else value <= goal.target_value
+
+
+def _stored_check_in(repo: Repository, goal_id: str, key: str | None) -> CheckIn | None:
+    """The check-in an earlier attempt stored under ``key``, if any."""
+    return next((c for c in repo.list_check_ins(goal_id) if c.idempotency_key == key), None)

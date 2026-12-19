@@ -23,6 +23,7 @@ from lifecoach.mcp.server import add_tool
 from lifecoach.service import MAX_NOTE_LENGTH
 
 _READ = ToolAnnotations(readOnlyHint=True, idempotentHint=True, openWorldHint=False)
+# idempotentHint stays False: a retry is only deduplicated when the client sends idempotency_key.
 _RECORD = ToolAnnotations(
     readOnlyHint=False, destructiveHint=False, idempotentHint=False, openWorldHint=False
 )
@@ -39,16 +40,20 @@ def register_progress_tools(
         goal_id: str,
         value: float,
         note: Annotated[str, Field(max_length=MAX_NOTE_LENGTH)] = "",
+        idempotency_key: str | None = None,
     ) -> CheckInOut:
         """Record today's measured value for a goal, in the goal's own unit.
 
         value is where the user stands now (for example 62.5 kg), not the change since last time.
         When it reaches the target the goal is marked done; read it back with get_goal. Each call
-        adds a new entry (idempotency keys come with T18), so do not repeat a call that
-        succeeded. A paused goal accepts check-ins. The note is limited to 2000 characters.
-        Fails with NOT_FOUND, GOAL_NOT_FORMATTED for a draft, or CONFLICT for an archived goal.
+        without an idempotency_key adds a new entry, so do not repeat it to retry. To retry
+        safely, send an idempotency_key (1-128 characters of A-Z a-z 0-9 _ . : -, for example a
+        UUID) and repeat the same arguments with it: the entry is recorded once and the original
+        result is returned; the same key with different arguments fails with CONFLICT. Fails with
+        VALIDATION_FAILED (value not finite, note over 2000 characters, or a malformed key),
+        NOT_FOUND, GOAL_NOT_FORMATTED for a draft, or CONFLICT for an archived goal.
         """
-        return service_factory().check_in(goal_id, value, note)
+        return service_factory().check_in(goal_id, value, note, idempotency_key)
 
     @requires_scope(PROGRESS_READ)
     @report_errors

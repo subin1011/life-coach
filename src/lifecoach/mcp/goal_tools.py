@@ -11,7 +11,7 @@ from __future__ import annotations
 import functools
 import logging
 from collections.abc import Callable
-from datetime import date
+from datetime import date, datetime
 from typing import Any, TypeVar
 
 from mcp.server.fastmcp import FastMCP
@@ -26,6 +26,7 @@ from lifecoach.errors import CoachError
 from lifecoach.mcp.guardrails import Guardrails
 from lifecoach.mcp.server import add_tool
 from lifecoach.models import GoalStatus
+from lifecoach.paging import DEFAULT_PAGE_SIZE
 from lifecoach.service import MILESTONE_COUNT, CoachService, GoalChanges, GoalSpec
 from lifecoach.storage.registry import StoreKind, StoreRegistry
 
@@ -66,6 +67,8 @@ def report_errors(fn: F) -> F:
 
 
 _READ = ToolAnnotations(readOnlyHint=True, idempotentHint=True, openWorldHint=False)
+# idempotentHint stays False for create_goal (and check_in): it is only true when the client sends
+# an idempotency_key, which is optional, and the MCP hint describes the tool as called by default.
 _CREATE = ToolAnnotations(
     readOnlyHint=False, destructiveHint=False, idempotentHint=False, openWorldHint=False
 )
@@ -92,15 +95,20 @@ def register_goal_tools(
         deadline: date,
         why: str,
         start_value: float = 0.0,
+        idempotency_key: str | None = None,
     ) -> GoalOut:
         """Create a SMART goal and return it.
 
         The goal must be specific (title), measurable (unit, start and target values that
         differ), time-bound (deadline in the future, within a year) and say why it matters.
-        Fails with VALIDATION_FAILED listing what to fix, or NOT_FOUND for an unknown domain.
+        To retry safely after a timeout, send the same idempotency_key (1-128 characters of
+        A-Z a-z 0-9 _ . : -, for example a UUID) with identical arguments: the goal is created
+        once and the original result is returned. The same key with different arguments fails
+        with CONFLICT. Fails with VALIDATION_FAILED listing what to fix (or for a malformed key),
+        or NOT_FOUND for an unknown domain.
         """
         spec = GoalSpec(domain, title, unit, target_value, deadline, start_value, why)
-        return service_factory().add_goal(spec)
+        return service_factory().add_goal(spec, idempotency_key)
 
     @requires_scope(GOALS_READ)
     @report_errors
@@ -108,12 +116,18 @@ def register_goal_tools(
         status: GoalStatus | None = None,
         domain: str | None = None,
         include_archived: bool = False,
+        limit: int = DEFAULT_PAGE_SIZE,
+        cursor: str | None = None,
     ) -> GoalListOut:
-        """List the user's goals, oldest first, optionally by status and domain.
+        """List the user's goals one page at a time, oldest first, optionally by status and domain.
 
-        Archived goals are hidden unless include_archived is true.
+        Archived goals are hidden unless include_archived is true. limit is 1 to 100 (default
+        50). When next_cursor is not null, pass it back as cursor, with the same status, domain,
+        include_archived and limit, to get the next page; null means the last page. A goal
+        created while paging shows up only if it sorts after the cursor. Fails with
+        VALIDATION_FAILED for a limit out of range or a cursor that did not come from this tool.
         """
-        return service_factory().list_goals(status, domain, include_archived)
+        return service_factory().list_goals(status, domain, include_archived, limit, cursor)
 
     @requires_scope(GOALS_READ)
     @report_errors
@@ -132,24 +146,31 @@ def register_goal_tools(
         deadline: date | None = None,
         why: str | None = None,
         status: GoalStatus | None = None,
+        expected_updated_at: datetime | None = None,
     ) -> GoalOut:
         """Change only the fields given; the result must still be a SMART goal.
 
-        status may be set to active or paused. Fails with VALIDATION_FAILED (nothing to change,
-        or no longer SMART), CONFLICT (archived, or changed meanwhile: reload and retry),
+        status may be set to active or paused. Pass expected_updated_at (the updated_at you last
+        read, with its timezone) to avoid overwriting a change you have not seen: if the goal has
+        changed, nothing is written and the call fails with CONFLICT. Fails with
+        VALIDATION_FAILED (nothing to change, no longer SMART, or a timezone-less
+        expected_updated_at), CONFLICT (archived, or changed meanwhile: reload and retry),
         GOAL_NOT_FORMATTED for a draft, or NOT_FOUND.
         """
         changes = GoalChanges(title, unit, start_value, target_value, deadline, why, status)
-        return service_factory().update_goal(goal_id, changes)
+        return service_factory().update_goal(goal_id, changes, expected_updated_at)
 
     @requires_scope(GOALS_WRITE)
     @report_errors
-    def archive_goal(goal_id: str) -> GoalOut:
+    def archive_goal(goal_id: str, expected_updated_at: datetime | None = None) -> GoalOut:
         """Retire a goal: it leaves listings, reports and reviews but its history is kept.
 
-        Archiving is permanent in this version and safe to repeat.
+        Archiving is permanent in this version and safe to repeat. Pass expected_updated_at (the
+        updated_at you last read, with its timezone) to fail with CONFLICT, writing nothing, if
+        the goal changed since; it is ignored for a goal that is already archived. A
+        timezone-less value fails with VALIDATION_FAILED.
         """
-        return service_factory().archive_goal(goal_id)
+        return service_factory().archive_goal(goal_id, expected_updated_at)
 
     @requires_scope(GOALS_READ)
     @report_errors

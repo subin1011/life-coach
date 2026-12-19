@@ -67,9 +67,14 @@ class GoalOut(_Out):
 
 
 class GoalListOut(_Out):
-    """Goals matching a listing, oldest first. An envelope so paging can be added later (T18)."""
+    """One page of goals, oldest first; pass ``next_cursor`` to get the next page.
+
+    ``next_cursor`` is ``None`` on the last page. It is opaque: send it back unchanged, with the
+    same filters.
+    """
 
     items: tuple[GoalOut, ...]
+    next_cursor: str | None = None
 
 
 class ProgressOut(_Out):
