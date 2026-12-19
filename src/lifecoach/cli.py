@@ -3,14 +3,16 @@
 from __future__ import annotations
 
 import argparse
+import os
 from collections.abc import Callable, Sequence
 from datetime import date
+from pathlib import Path
 
 from lifecoach.config import data_dir
 from lifecoach.domains import DomainRegistry
 from lifecoach.dto import ProgressOut
-from lifecoach.errors import CoachError
-from lifecoach.service import CoachService, GoalSpec
+from lifecoach.errors import CoachError, ValidationFailedError
+from lifecoach.service import ERASE_CONFIRMATION, CoachService, GoalSpec
 from lifecoach.storage import LocalOwner, StoreKind, StoreRegistry
 
 
@@ -34,6 +36,10 @@ def build_parser() -> argparse.ArgumentParser:
     check.add_argument("--note", default="")
     review = sub.add_parser("review", help="Weekly accountability review")
     review.add_argument("--domain")
+    export = sub.add_parser("export", help="Write all your data as JSON (stdout, or --out FILE)")
+    export.add_argument("--out", type=Path, help="Write to this file (owner-only) instead")
+    erase = sub.add_parser("erase", help="PERMANENTLY delete all your goals and check-ins")
+    erase.add_argument("--confirm", default="", help=f'Must be exactly "{ERASE_CONFIRMATION}"')
     return parser
 
 
@@ -100,12 +106,39 @@ def _cmd_review(args: argparse.Namespace, service: CoachService) -> None:
         print(f"? {prompt}")
 
 
+def _cmd_export(args: argparse.Namespace, service: CoachService) -> None:
+    document = service.export_data().model_dump_json(indent=2)
+    if args.out is None:
+        print(document)
+        return
+    # Owner-only from creation (and enforced again below for a file that already existed).
+    flags = os.O_WRONLY | os.O_CREAT | os.O_TRUNC | getattr(os, "O_NOFOLLOW", 0)
+    try:
+        fd = os.open(args.out, flags, 0o600)
+        with os.fdopen(fd, "w", encoding="utf-8") as handle:
+            os.fchmod(handle.fileno(), 0o600)  # also tightens a file that already existed
+            handle.write(document + "\n")
+    except OSError as error:
+        raise ValidationFailedError([f"Cannot write {args.out}: {error.strerror}."]) from error
+    print(f"Exported to {args.out}")
+
+
+def _cmd_erase(args: argparse.Namespace, service: CoachService) -> None:
+    result = service.delete_all_data(args.confirm)
+    print(
+        f"Erased {result.goals_deleted} goal(s), {result.drafts_deleted} draft(s) and "
+        f"{result.check_ins_deleted} check-in(s)."
+    )
+
+
 COMMANDS: dict[str, Callable[[argparse.Namespace, CoachService], None]] = {
     "domains": _cmd_domains,
     "add-goal": _cmd_add_goal,
     "goals": _cmd_goals,
     "checkin": _cmd_checkin,
     "review": _cmd_review,
+    "export": _cmd_export,
+    "erase": _cmd_erase,
 }
 
 

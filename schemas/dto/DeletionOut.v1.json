@@ -1,0 +1,26 @@
+{
+  "additionalProperties": false,
+  "description": "What an erasure removed, as counts. The data is gone and cannot be recovered.",
+  "properties": {
+    "goals_deleted": {
+      "title": "Goals Deleted",
+      "type": "integer"
+    },
+    "check_ins_deleted": {
+      "title": "Check Ins Deleted",
+      "type": "integer"
+    },
+    "drafts_deleted": {
+      "title": "Drafts Deleted",
+      "type": "integer"
+    }
+  },
+  "required": [
+    "goals_deleted",
+    "check_ins_deleted",
+    "drafts_deleted"
+  ],
+  "title": "DeletionOut",
+  "type": "object",
+  "$id": "urn:lifecoach:schema:dto:DeletionOut:v1"
+}

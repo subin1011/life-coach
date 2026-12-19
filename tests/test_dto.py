@@ -124,6 +124,7 @@ EXPECTED_UNTRUSTED = {
     "CheckInOut": {"note"},
     "ReviewOut": {"prompts"},
     "DomainOut": {"name", "description", "metrics", "review_prompts"},
+    "DataExportOut": {"drafts"},
 }
 
 

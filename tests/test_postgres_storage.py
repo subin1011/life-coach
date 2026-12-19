@@ -11,7 +11,7 @@ from datetime import date
 from threading import Barrier
 
 import pytest
-from sqlalchemy import create_engine, text
+from sqlalchemy import create_engine, event, text
 from sqlalchemy.exc import ProgrammingError
 from sqlalchemy.orm import Session, sessionmaker
 
@@ -337,3 +337,94 @@ def test_a_page_query_uses_the_c_collated_user_index(sessions: sessionmaker[Sess
         )
     assert "goals_user_id_c_idx" in plan, plan
     assert "Sort" not in plan, plan
+
+
+def _count(sessions: sessionmaker[Session], table: str, user_id: uuid.UUID) -> int:
+    # Superuser connection: bypasses Row Level Security, so this sees what is really stored.
+    with sessions.begin() as session:
+        return session.execute(
+            text(f"SELECT count(*) FROM {table} WHERE user_id = :u"),  # noqa: S608 (fixed names)
+            {"u": user_id},
+        ).scalar_one()
+
+
+def test_erasure_cascades_to_every_table_and_leaves_other_users_alone(
+    sessions: sessionmaker[Session],
+) -> None:
+    alice_id, bob_id = provision_user(sessions, "alice"), provision_user(sessions, "bob")
+    alice, bob = PostgresRepository(sessions, alice_id), PostgresRepository(sessions, bob_id)
+    for repo, n in ((alice, 1), (bob, 2)):
+        goal = repo.save_goal(make_goal(n))
+        repo.add_check_in(CheckIn(goal.id, date(2026, 1, 5), 1.0))
+        repo.run_idempotent("create_goal", f"k{n}", "fp", lambda unit, attempt: {"v": 1})
+    sink = PostgresAuditSink(sessions)
+    sink.record(AuditEvent(str(alice_id), "get_goal", "ok", "r1"))
+    sink.record(AuditEvent(str(bob_id), "get_goal", "ok", "r2"))
+    with sessions.begin() as session:
+        session.execute(
+            text("INSERT INTO reminders (user_id, channel, cadence) VALUES (:u, 'pull', '{}')"),
+            {"u": alice_id},
+        )
+    for table in ("goals", "check_ins", "idempotency_keys", "audit_log", "reminders"):
+        assert _count(sessions, table, alice_id) == 1, table
+
+    report = alice.delete_all_data()
+
+    assert (report.goals, report.check_ins) == (1, 1)
+    for table in ("users", "goals", "check_ins", "idempotency_keys", "audit_log", "reminders"):
+        column = "id" if table == "users" else "user_id"
+        with sessions.begin() as session:
+            left = session.execute(
+                text(f"SELECT count(*) FROM {table} WHERE {column} = :u"),  # noqa: S608
+                {"u": alice_id},
+            ).scalar_one()
+        assert left == 0, table
+    for table in ("goals", "check_ins", "idempotency_keys", "audit_log"):
+        assert _count(sessions, table, bob_id) == 1, table
+    assert len(bob.list_goals()) == 1
+
+
+def test_a_user_can_sign_in_again_after_erasure_with_a_fresh_account(
+    sessions: sessionmaker[Session],
+) -> None:
+    directory = PostgresUserDirectory(sessions)
+    first = uuid.UUID(directory.ensure_user("sub-erased"))
+    repo = PostgresRepository(sessions, first)
+    repo.save_goal(make_goal(1))
+    repo.delete_all_data()
+    second = uuid.UUID(directory.ensure_user("sub-erased"))
+    assert second != first
+    assert PostgresRepository(sessions, second).export_data().goals == ()
+
+
+def test_export_is_one_snapshot_of_goals_and_check_ins(sessions: sessionmaker[Session]) -> None:
+    user_id = provision_user(sessions, "alice")
+    repo = PostgresRepository(sessions, user_id)
+    goal = repo.save_goal(make_goal(1))
+    repo.add_check_in(CheckIn(goal.id, date(2026, 1, 5), 3.0, "before"))
+    engine = sessions.kw["bind"]
+    fired: list[bool] = []
+
+    def commit_a_check_in_after_the_goals_read(conn, cursor, statement, *args):  # type: ignore[no-untyped-def]
+        if fired or "FROM goals" not in statement:
+            return
+        fired.append(True)
+        with engine.connect() as other:  # another connection, committed before the next read
+            other.execute(
+                text(
+                    "INSERT INTO check_ins (user_id, goal_id, on_date, value, note) "
+                    "VALUES (:u, :g, '2026-01-06', 9, 'during')"
+                ),
+                {"u": user_id, "g": goal.id},
+            )
+            other.commit()
+
+    event.listen(engine, "after_cursor_execute", commit_a_check_in_after_the_goals_read)
+    try:
+        data = repo.export_data()
+    finally:
+        event.remove(engine, "after_cursor_execute", commit_a_check_in_after_the_goals_read)
+    assert fired
+    assert data.goals == (goal,)
+    assert [c.note for c in data.check_ins] == ["before"]
+    assert [c.note for c in repo.export_data().check_ins] == ["before", "during"]

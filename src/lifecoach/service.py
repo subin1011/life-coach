@@ -12,7 +12,10 @@ from pydantic import BaseModel
 
 from lifecoach.domains import DomainRegistry
 from lifecoach.dto import (
+    EXPORT_FORMAT,
     CheckInOut,
+    DataExportOut,
+    DeletionOut,
     DomainOut,
     GoalListOut,
     GoalOut,
@@ -39,9 +42,10 @@ from lifecoach.ids import new_ulid
 from lifecoach.models import CheckIn, Domain, Goal, GoalState, GoalStatus
 from lifecoach.paging import DEFAULT_PAGE_SIZE, check_limit, decode_cursor, encode_cursor
 from lifecoach.storage import Repository
-from lifecoach.storage.base import Attempt, GoalQuery
+from lifecoach.storage.base import Attempt, GoalQuery, utc_now
 
 MILESTONE_COUNT = 4
+ERASE_CONFIRMATION = "DELETE ALL MY DATA"
 _CHECK_ID = "check-smart"  # placeholder id: check_smart stores nothing, so it takes none
 MAX_MILESTONES = 12
 MAX_NOTE_LENGTH = 2000
@@ -88,8 +92,10 @@ class CoachService:
         domains: DomainRegistry,
         today: Callable[[], date] = date.today,
         new_id: Callable[[], str] = new_ulid,
+        now: Callable[[], datetime] = utc_now,
     ) -> None:
         """Wire collaborators."""
+        self._now = now
         self._repo = repo
         self._domains = domains
         self._today = today
@@ -303,6 +309,37 @@ class CoachService:
             streak_weeks=progress.streak_weeks(dates, today),
             reports=tuple(reports),
             prompts=tuple(prompts),
+        )
+
+    def export_data(self) -> DataExportOut:
+        """All of the user's data in the ``lifecoach.export.v1`` envelope (nothing is changed)."""
+        data = self._repo.export_data()
+        return DataExportOut(
+            format=EXPORT_FORMAT,  # type: ignore[arg-type]
+            exported_at=self._now(),
+            goals=tuple(goal_out(g) for g in data.goals),
+            check_ins=tuple(
+                CheckInOut(goal_id=c.goal_id, on=c.on, value=c.value, note=c.note)
+                for c in data.check_ins
+            ),
+            drafts=data.drafts,
+        )
+
+    def delete_all_data(self, confirm: str) -> DeletionOut:
+        """Permanently erase every goal, draft and check-in of the user.
+
+        ``confirm`` must equal :data:`ERASE_CONFIRMATION` exactly; anything else raises
+        :class:`ValidationFailedError` and nothing is touched. Irreversible; export first.
+        """
+        if confirm != ERASE_CONFIRMATION:
+            raise ValidationFailedError(
+                [f'To erase all data, pass confirm exactly as "{ERASE_CONFIRMATION}".']
+            )
+        report = self._repo.delete_all_data()
+        return DeletionOut(
+            goals_deleted=report.goals,
+            check_ins_deleted=report.check_ins,
+            drafts_deleted=report.drafts,
         )
 
     def domains(self) -> list[DomainOut]:

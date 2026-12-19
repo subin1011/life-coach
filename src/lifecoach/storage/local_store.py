@@ -30,7 +30,7 @@ import threading
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from dataclasses import replace
-from datetime import datetime
+from datetime import date, datetime
 from pathlib import Path
 from typing import Any, TypeVar
 
@@ -47,6 +47,8 @@ from lifecoach.localfile import DRAFT_CONTENT_FIELDS, DraftGoal, validate_draft_
 from lifecoach.models import CheckIn, Goal, GoalSource, GoalState
 from lifecoach.storage.base import (
     Attempt,
+    DataExport,
+    DeletionReport,
     GoalPage,
     GoalQuery,
     IdempotentOperation,
@@ -200,6 +202,51 @@ class LocalGoalStore(Repository):
         if goal_id is not None:
             items = [c for c in items if c.goal_id == goal_id]
         return sorted(items, key=lambda c: c.on)
+
+    def export_data(self) -> DataExport:
+        """Goals, incomplete drafts and check-ins, read under the lock for a consistent snapshot."""
+        with self._locked():
+            documents = self._documents()
+            check_ins = tuple(
+                sorted((CheckIn.from_dict(r) for r in self._read_rows(CHECKINS_FILE)), key=_on)
+            )
+        return DataExport(
+            goals=tuple(d for d in documents if isinstance(d, Goal)),
+            check_ins=check_ins,
+            drafts=tuple(d.to_dict() for d in documents if isinstance(d, DraftGoal)),
+        )
+
+    def delete_all_data(self) -> DeletionReport:
+        """Remove everything in the user's folder, backups and leftovers included.
+
+        Counts come from the files; an unreadable (corrupt) file is still deleted, since erasure
+        must not depend on the data being valid, and counts as zero. Only the empty ``.lock`` file
+        (no content) stays: removing it while another process waits on it would let two writers
+        in at once.
+        """
+        with self._locked():
+            report = self._count_for_report()
+            for entry in self._dir.iterdir():
+                if entry.name == ".lock":
+                    continue
+                if entry.is_dir() and not entry.is_symlink():
+                    shutil.rmtree(entry)
+                else:
+                    entry.unlink(missing_ok=True)
+        return report
+
+    def _count_for_report(self) -> DeletionReport:
+        """Counts per file; a file that cannot be read counts as zero but is still deleted."""
+        try:
+            documents = self._documents()
+        except ValidationFailedError:
+            documents = []
+        try:
+            check_ins = len(self._read_rows(CHECKINS_FILE))
+        except ValidationFailedError:
+            check_ins = 0
+        drafts = sum(1 for d in documents if isinstance(d, DraftGoal))
+        return DeletionReport(goals=len(documents) - drafts, check_ins=check_ins, drafts=drafts)
 
     def _key_record(self, tool: str, key: str) -> dict[str, Any] | None:
         return next((r for r in self._read_rows(IDEMPOTENCY_FILE) if _is_key(r, tool, key)), None)
@@ -395,6 +442,10 @@ def _is_complete(raw: dict[str, Any]) -> bool:
     if "notes" in raw or "provenance" in raw:
         return False
     return all(raw.get(name) is not None for name in DRAFT_CONTENT_FIELDS)
+
+
+def _on(check_in: CheckIn) -> date:
+    return check_in.on
 
 
 def _is_key(row: dict[str, Any], tool: str, key: str) -> bool:

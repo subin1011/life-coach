@@ -336,3 +336,53 @@ class RepositoryContract:
             "who": "bob"
         }
         assert alice.run_idempotent("create_goal", "k", "fp", lambda u, a: {}) == {"who": "alice"}
+
+    # -- data portability and deletion (T51) -----------------------------------------------
+
+    def test_export_returns_every_goal_and_check_in_including_archived(
+        self, make_repo: MakeRepo
+    ) -> None:
+        repo = make_repo("alice")
+        first = repo.save_goal(make_goal(1))
+        second = repo.save_goal(make_goal(2, state=GoalState.ARCHIVED))
+        later = CheckIn(first.id, date(2026, 2, 1), 5.0, "later")
+        earlier = CheckIn(second.id, date(2026, 1, 5), 1.0, "earlier", idempotency_key="k1")
+        repo.add_check_in(later)
+        repo.add_check_in(earlier)
+        data = repo.export_data()
+        assert data.goals == (first, second)
+        assert data.check_ins == (earlier, later)
+        assert data.drafts == ()
+
+    def test_export_of_a_new_user_is_empty_and_never_includes_other_users(
+        self, make_repo: MakeRepo
+    ) -> None:
+        alice, bob = make_repo("alice"), make_repo("bob")
+        bob.save_goal(make_goal(1))
+        data = alice.export_data()
+        assert (data.goals, data.check_ins) == ((), ())
+
+    def test_delete_removes_everything_of_that_user_and_reports_counts(
+        self, make_repo: MakeRepo
+    ) -> None:
+        alice, bob = make_repo("alice"), make_repo("bob")
+        goal = alice.save_goal(make_goal(1))
+        alice.save_goal(make_goal(2))
+        alice.add_check_in(CheckIn(goal.id, date(2026, 1, 5), 1.0))
+        alice.run_idempotent("create_goal", "k", "fp", lambda u, a: {"v": 1})
+        kept = bob.save_goal(make_goal(3))
+        bob.add_check_in(CheckIn(kept.id, date(2026, 1, 5), 2.0))
+        report = alice.delete_all_data()
+        assert (report.goals, report.check_ins, report.drafts) == (2, 1, 0)
+        assert alice.list_goals() == []
+        assert alice.list_check_ins() == []
+        assert alice.get_goal(goal.id) is None
+        assert bob.list_goals() == [kept]
+        assert len(bob.list_check_ins()) == 1
+
+    def test_deleting_is_repeatable(self, make_repo: MakeRepo) -> None:
+        repo = make_repo("alice")
+        repo.save_goal(make_goal(1))
+        repo.delete_all_data()
+        again = repo.delete_all_data()
+        assert (again.goals, again.check_ins) == (0, 0)
