@@ -59,6 +59,8 @@ def test_partial_round_keeps_remaining_gaps_and_prior_provenance():
         ("start_value", "nan"),
         ("start_date", "tomorrow"),
         ("start_date", 20260601),
+        ("start_date", "20260601"),
+        ("start_date", "2026-W23-1"),
         ("start_date", datetime(2026, 6, 1)),
         ("title", "a\nb\x00"),
         ("start_value", 10**400),
@@ -155,8 +157,9 @@ def test_unknown_key_is_not_echoed():
 
 
 def test_round_must_start_at_one():
-    with pytest.raises(ValueError, match="starts at 1"):
-        apply_answers(DraftGoal(id="d1"), {}, TODAY, round_number=0)
+    for bad in (0, "2", True):
+        with pytest.raises(ValueError, match="starts at 1"):
+            apply_answers(DraftGoal(id="d1"), {}, TODAY, round_number=bad)
 
 
 def test_nothing_is_applied_past_the_round_cap():

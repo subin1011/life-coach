@@ -28,6 +28,7 @@ MAX_TEXT_LENGTH = 200
 MAX_MAGNITUDE = 1e12
 _NUMBER = re.compile(r"[+-]?(\d+(\.\d*)?|\.\d+)([eE][+-]?\d+)?", re.ASCII)
 _TEXT = frozenset({"domain", "title", "unit", "why"})
+_ISO_DATE = re.compile(r"\d{4}-\d{2}-\d{2}", re.ASCII)
 _NUMBERS = frozenset({"start_value", "target_value"})
 _DATES = frozenset({"start_date", "deadline"})
 
@@ -111,15 +112,13 @@ def _number(value: Any) -> float:
     return number
 
 
-def _bad_date() -> date:
-    raise ValueError
-
-
 def _date(value: Any) -> date:
     if type(value) is date:
         return value
     try:
-        return date.fromisoformat(value.strip()) if isinstance(value, str) else _bad_date()
+        if isinstance(value, str) and _ISO_DATE.fullmatch(value.strip()):
+            return date.fromisoformat(value.strip())
+        raise ValueError
     except ValueError:
         raise _InvalidAnswerError("must be a date as YYYY-MM-DD") from None
 
@@ -142,7 +141,7 @@ def apply_answers(
     never overwritten and an answer cannot reach fields the user was not asked about. Accepted
     values get ``user`` provenance. The gap report is recomputed against ``today`` afterwards.
     """
-    if round_number < 1:
+    if isinstance(round_number, bool) or not isinstance(round_number, int) or round_number < 1:
         raise ValueError("round_number starts at 1")
     if round_number > MAX_ROUNDS:
         limit = Rejection("*", RejectionCode.ROUND_LIMIT, "question rounds are used up")
@@ -176,7 +175,8 @@ def finalize(draft: DraftGoal, today: date) -> Goal:
     """Turn a complete draft into a formatted goal, keeping its id.
 
     Raises :class:`ValidationFailedError` listing the gap codes while any gap remains. ``notes`` and
-    provenance stay on the draft: the formatted ``Goal`` has no field for them.
+    provenance stay on the draft: the formatted ``Goal`` has no field for them. ``updated_at`` is
+    carried over unchanged; the store (T20) owns it.
     """
     report = analyze_gaps(draft, today)
     if not report.ready:
