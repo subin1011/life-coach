@@ -11,7 +11,7 @@ from datetime import date
 from threading import Barrier
 
 import pytest
-from sqlalchemy import create_engine, text
+from sqlalchemy import create_engine, event, text
 from sqlalchemy.exc import ProgrammingError
 from sqlalchemy.orm import Session, sessionmaker
 
@@ -398,9 +398,33 @@ def test_a_user_can_sign_in_again_after_erasure_with_a_fresh_account(
 
 
 def test_export_is_one_snapshot_of_goals_and_check_ins(sessions: sessionmaker[Session]) -> None:
-    repo = PostgresRepository(sessions, provision_user(sessions, "alice"))
+    user_id = provision_user(sessions, "alice")
+    repo = PostgresRepository(sessions, user_id)
     goal = repo.save_goal(make_goal(1))
-    repo.add_check_in(CheckIn(goal.id, date(2026, 1, 5), 3.0, "n"))
-    data = repo.export_data()
+    repo.add_check_in(CheckIn(goal.id, date(2026, 1, 5), 3.0, "before"))
+    engine = sessions.kw["bind"]
+    fired: list[bool] = []
+
+    def commit_a_check_in_after_the_goals_read(conn, cursor, statement, *args):  # type: ignore[no-untyped-def]
+        if fired or "FROM goals" not in statement:
+            return
+        fired.append(True)
+        with engine.connect() as other:  # another connection, committed before the next read
+            other.execute(
+                text(
+                    "INSERT INTO check_ins (user_id, goal_id, on_date, value, note) "
+                    "VALUES (:u, :g, '2026-01-06', 9, 'during')"
+                ),
+                {"u": user_id, "g": goal.id},
+            )
+            other.commit()
+
+    event.listen(engine, "after_cursor_execute", commit_a_check_in_after_the_goals_read)
+    try:
+        data = repo.export_data()
+    finally:
+        event.remove(engine, "after_cursor_execute", commit_a_check_in_after_the_goals_read)
+    assert fired
     assert data.goals == (goal,)
-    assert [(c.value, c.note) for c in data.check_ins] == [(3.0, "n")]
+    assert [c.note for c in data.check_ins] == ["before"]
+    assert [c.note for c in repo.export_data().check_ins] == ["before", "during"]
