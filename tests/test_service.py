@@ -5,9 +5,14 @@ import pytest
 
 from lifecoach.domains import DomainRegistry
 from lifecoach.dto import CheckInOut, DomainOut, GoalOut, ProgressOut, ReviewOut, SourceInfo
-from lifecoach.errors import GoalNotFormattedError, NotFoundError, ValidationFailedError
-from lifecoach.models import GoalSource, GoalState, GoalStatus, Pace
-from lifecoach.service import CoachService, GoalSpec
+from lifecoach.errors import (
+    ConflictError,
+    GoalNotFormattedError,
+    NotFoundError,
+    ValidationFailedError,
+)
+from lifecoach.models import Goal, GoalSource, GoalState, GoalStatus, Pace
+from lifecoach.service import CoachService, GoalChanges, GoalSpec
 from lifecoach.storage import JsonFileRepository
 
 DEADLINE = date(2026, 4, 15)
@@ -152,3 +157,94 @@ def test_check_in_survives_a_concurrent_goal_change(service):
     service.check_in(goal.id, 10)
     assert repo.list_goals()[0].status is GoalStatus.DONE
     assert len(repo.list_check_ins()) == 1
+
+
+# --- T14: goal read/update/archive -------------------------------------------------------------
+
+
+def _create(service: CoachService, title: str = "Ship it", domain: str = "career") -> str:
+    spec = GoalSpec(domain, title, "pages", 10, date(2026, 3, 1), why="Because")
+    return service.add_goal(spec).id
+
+
+def test_get_goal_returns_it_and_unknown_is_not_found(service: CoachService) -> None:
+    goal_id = _create(service)
+    assert service.get_goal(goal_id).title == "Ship it"
+    with pytest.raises(NotFoundError):
+        service.get_goal("missing")
+
+
+def test_list_goals_filters_and_hides_archived(service: CoachService) -> None:
+    first = _create(service, "A")
+    second = _create(service, "B")
+    service.update_goal(second, GoalChanges(status=GoalStatus.PAUSED))
+    service.archive_goal(first)
+    assert [g.title for g in service.list_goals().items] == ["B"]
+    assert [g.title for g in service.list_goals(include_archived=True).items] == ["A", "B"]
+    assert service.list_goals(status=GoalStatus.ACTIVE).items == ()
+    assert [g.id for g in service.list_goals(status=GoalStatus.PAUSED).items] == [second]
+    assert service.list_goals(domain="fitness").items == ()
+
+
+def test_update_goal_changes_only_given_fields(service: CoachService) -> None:
+    goal_id = _create(service)
+    before = service.get_goal(goal_id)
+    after = service.update_goal(goal_id, GoalChanges(title="Ship v2", target_value=20))
+    assert (after.title, after.target_value) == ("Ship v2", 20)
+    assert (after.unit, after.deadline, after.why) == (before.unit, before.deadline, before.why)
+    assert after.updated_at != before.updated_at
+
+
+def test_update_goal_rejects_empty_non_smart_and_bad_status(service: CoachService) -> None:
+    goal_id = _create(service)
+    with pytest.raises(ValidationFailedError, match="at least one"):
+        service.update_goal(goal_id, GoalChanges())
+    with pytest.raises(ValidationFailedError, match="Time-bound"):
+        service.update_goal(goal_id, GoalChanges(deadline=date(2025, 1, 1)))
+    with pytest.raises(ValidationFailedError, match="active or paused"):
+        service.update_goal(goal_id, GoalChanges(status=GoalStatus.DONE))
+    with pytest.raises(ValidationFailedError, match="finite"):
+        service.update_goal(goal_id, GoalChanges(target_value=float("inf")))
+    assert service.get_goal(goal_id).target_value == 10
+
+
+def test_update_goal_refuses_archived_and_draft(service: CoachService, tmp_path) -> None:
+    goal_id = _create(service)
+    service.archive_goal(goal_id)
+    with pytest.raises(ConflictError, match="archived"):
+        service.update_goal(goal_id, GoalChanges(why="x"))
+    draft = Goal(
+        id="d1",
+        domain="career",
+        title="t",
+        unit="u",
+        start_value=0,
+        target_value=1,
+        start_date=date(2026, 1, 15),
+        deadline=date(2026, 3, 1),
+        why="w",
+        state=GoalState.DRAFT,
+    )
+    JsonFileRepository(tmp_path).save_goal(draft)
+    with pytest.raises(GoalNotFormattedError):
+        service.update_goal("d1", GoalChanges(why="x"))
+
+
+def test_update_goal_surfaces_a_concurrent_change_as_conflict(service: CoachService) -> None:
+    goal_id = _create(service)
+    stale = service._find(goal_id)  # noqa: SLF001
+    service.update_goal(goal_id, GoalChanges(why="newer"))
+    with pytest.raises(ConflictError):
+        service._repo.save_goal(replace(stale, why="older"))  # noqa: SLF001
+
+
+def test_archive_is_idempotent_and_removes_goal_from_reports(service: CoachService) -> None:
+    goal_id = _create(service)
+    assert len(service.reports()) == 1
+    archived = service.archive_goal(goal_id)
+    assert archived.state is GoalState.ARCHIVED
+    assert service.archive_goal(goal_id) == archived
+    assert service.reports() == []
+    assert service.weekly_review().reports == ()
+    with pytest.raises(NotFoundError):
+        service.archive_goal("missing")

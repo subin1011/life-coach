@@ -4,8 +4,12 @@ from __future__ import annotations
 
 from lifecoach.auth import local_principal, principal_scope
 from lifecoach.auth.scopes import ALL_SCOPES
+from lifecoach.config import data_dir
+from lifecoach.domains import DomainRegistry
+from lifecoach.mcp.goal_tools import service_factory_for
 from lifecoach.mcp.server import build_server
 from lifecoach.settings import get_settings
+from lifecoach.storage import StoreKind, StoreRegistry
 
 LOCAL_NAME = "lifecoach-local"
 LOCAL_INSTRUCTIONS = "Local Life Coach server. Goal data stays on this machine."
@@ -17,8 +21,12 @@ def main() -> None:
     The process owner is the only caller of a stdio server, so it holds every scope.
     """
     principal = local_principal(get_settings().local_user_id, ALL_SCOPES)
+    root = data_dir()
+    factory = service_factory_for(
+        StoreRegistry.for_local(root), StoreKind.LOCAL, DomainRegistry(root / "domains")
+    )
     with principal_scope(principal):
-        build_server(LOCAL_NAME, LOCAL_INSTRUCTIONS).run(transport="stdio")
+        build_server(LOCAL_NAME, LOCAL_INSTRUCTIONS, service_factory=factory).run(transport="stdio")
 
 
 if __name__ == "__main__":  # pragma: no cover

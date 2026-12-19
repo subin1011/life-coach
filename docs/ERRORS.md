@@ -18,6 +18,14 @@ rename or reuse one, only add.
 
 Reserved codes have no service path yet; a test proves each maps to its code and the wire shape.
 
+## MCP tool errors
+
+Goal tools (`create_goal`, `list_goals`, `get_goal`, `update_goal`, `archive_goal`, T14) report a
+failed use-case as an MCP tool error (`isError: true`) whose text contains the `ErrorOut` JSON, so a
+host can branch on `code`. Missing scope or token errors come from the scope guard (T11) and are
+plain messages naming the scope. `update_goal` on an archived goal is `CONFLICT`; archived goals are
+hidden from `list_goals`, reports and weekly reviews.
+
 ## Untrusted text
 
 User-authored strings in outputs (`title`, `unit`, `why`, check-in `note`, and domain `name`, `description`, `metrics`, `review_prompts`, which come from user-editable domain files) are typed

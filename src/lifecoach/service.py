@@ -6,11 +6,13 @@ import math
 from collections.abc import Callable
 from dataclasses import dataclass, replace
 from datetime import date
+from typing import Any, Final
 
 from lifecoach.domains import DomainRegistry
 from lifecoach.dto import (
     CheckInOut,
     DomainOut,
+    GoalListOut,
     GoalOut,
     ProgressOut,
     ReviewOut,
@@ -32,6 +34,7 @@ from lifecoach.models import CheckIn, Domain, Goal, GoalState, GoalStatus
 from lifecoach.storage import Repository
 
 MILESTONE_COUNT = 4
+_EDITABLE_STATUSES: Final = (GoalStatus.ACTIVE, GoalStatus.PAUSED)
 
 
 @dataclass(frozen=True)
@@ -45,6 +48,23 @@ class GoalSpec:
     deadline: date
     start_value: float = 0.0
     why: str = ""
+
+
+@dataclass(frozen=True)
+class GoalChanges:
+    """Fields to change on a goal; ``None`` leaves a field as it is."""
+
+    title: str | None = None
+    unit: str | None = None
+    start_value: float | None = None
+    target_value: float | None = None
+    deadline: date | None = None
+    why: str | None = None
+    status: GoalStatus | None = None
+
+    def given(self) -> dict[str, Any]:
+        """Only the fields that were set."""
+        return {k: v for k, v in vars(self).items() if v is not None}
 
 
 class CoachService:
@@ -86,6 +106,63 @@ class CoachService:
             raise ValidationFailedError(issues)
         return goal_out(self._repo.save_goal(goal))
 
+    def get_goal(self, goal_id: str) -> GoalOut:
+        """One goal. Raises :class:`NotFoundError` when it does not exist."""
+        return goal_out(self._find(goal_id))
+
+    def list_goals(
+        self,
+        status: GoalStatus | None = None,
+        domain: str | None = None,
+        include_archived: bool = False,
+    ) -> GoalListOut:
+        """Goals oldest first, optionally narrowed by status and domain.
+
+        Archived goals are left out unless ``include_archived`` is true.
+        """
+        goals = [
+            goal_out(g)
+            for g in self._repo.list_goals()
+            if (include_archived or g.state is not GoalState.ARCHIVED)
+            and status in (None, g.status)
+            and domain in (None, g.domain)
+        ]
+        return GoalListOut(items=tuple(goals))
+
+    def update_goal(self, goal_id: str, changes: GoalChanges) -> GoalOut:
+        """Apply ``changes`` to a goal, re-checking that it is still SMART.
+
+        Only ``active`` and ``paused`` can be set here (``done`` comes from reaching the target
+        in a check-in). Raises :class:`NotFoundError`, :class:`GoalNotFormattedError` (draft),
+        :class:`ConflictError` (archived, or changed by someone else meanwhile) and
+        :class:`ValidationFailedError` (nothing to change, or the result is not SMART).
+        """
+        goal = self._editable(goal_id)
+        given = changes.given()
+        if not given:
+            raise ValidationFailedError(["Give at least one field to change."])
+        if changes.status is not None and changes.status not in _EDITABLE_STATUSES:
+            raise ValidationFailedError(["Status can only be set to active or paused."])
+        for name in ("start_value", "target_value"):
+            value = given.get(name)
+            if isinstance(value, float) and not math.isfinite(value):
+                raise ValidationFailedError([f"{name} must be a finite number, got {value}."])
+        updated = replace(goal, **given)
+        issues = validate_goal(updated, self._today())
+        if issues:
+            raise ValidationFailedError(issues)
+        return goal_out(self._repo.save_goal(updated))
+
+    def archive_goal(self, goal_id: str) -> GoalOut:
+        """Retire a goal: hidden from listings, reports and reviews; its history is kept.
+
+        Idempotent. Raises :class:`NotFoundError` for an unknown goal.
+        """
+        goal = self._find(goal_id)
+        if goal.state is GoalState.ARCHIVED:
+            return goal_out(goal)
+        return goal_out(self._repo.save_goal(replace(goal, state=GoalState.ARCHIVED)))
+
     def check_in(self, goal_id: str, value: float, note: str = "") -> CheckInOut:
         """Record progress; marks the goal done when the target is reached.
 
@@ -109,7 +186,11 @@ class CoachService:
 
     def reports(self) -> list[ProgressOut]:
         """Status of every active goal."""
-        return [self._report(g) for g in self._repo.list_goals() if g.status is GoalStatus.ACTIVE]
+        return [
+            self._report(g)
+            for g in self._repo.list_goals()
+            if g.status is GoalStatus.ACTIVE and g.state is not GoalState.ARCHIVED
+        ]
 
     def weekly_review(self, domain: str | None = None) -> ReviewOut:
         """Streak + goal status + prompts, optionally for one domain."""
@@ -143,6 +224,16 @@ class CoachService:
             return self._domains.get(key)
         except KeyError as error:
             raise NotFoundError(str(error.args[0])) from None
+
+    def _editable(self, goal_id: str) -> Goal:
+        goal = self._find(goal_id)
+        if goal.state is GoalState.ARCHIVED:
+            raise ConflictError(f"Goal '{goal_id}' is archived and can no longer be changed.")
+        if goal.state is not GoalState.FORMATTED:
+            raise GoalNotFormattedError(
+                f"Goal '{goal_id}' is {goal.state.value}, not formatted; format it first."
+            )
+        return goal
 
     def _find(self, goal_id: str) -> Goal:
         for goal in self._repo.list_goals():

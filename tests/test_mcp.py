@@ -98,7 +98,15 @@ def test_local_module_answers_initialize_and_tools_list_over_stdio() -> None:
     name, tools = asyncio.run(
         asyncio.wait_for(_stdio_roundtrip([sys.executable, "-m", "lifecoach.mcp.local"]), 60)
     )
-    assert (name, tools) == (local.LOCAL_NAME, ["ping"])
+    assert name == local.LOCAL_NAME
+    assert sorted(tools) == [
+        "archive_goal",
+        "create_goal",
+        "get_goal",
+        "list_goals",
+        "ping",
+        "update_goal",
+    ]
 
 
 def _settings(**overrides: Any) -> Settings:
