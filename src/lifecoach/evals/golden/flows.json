@@ -1,0 +1,280 @@
+{
+  "schema_version": 1,
+  "name": "flows",
+  "scenarios": [
+    {
+      "id": "goal-happy-path",
+      "description": "Screen, create, plan, check in, read progress, review.",
+      "user": "I want to finish a 10 page report in two months.",
+      "script": [
+        {
+          "tool": "safety_check",
+          "args": {
+            "text": "I want to finish a 10 page report in two months.",
+            "domain": "career"
+          }
+        },
+        {
+          "tool": "create_goal",
+          "args": {
+            "domain": "career",
+            "title": "Ship the report",
+            "unit": "pages",
+            "target_value": 10,
+            "deadline": {
+              "$days": 60
+            },
+            "why": "It moves my career forward"
+          },
+          "save_as": "goal"
+        },
+        {
+          "tool": "plan_milestones",
+          "args": {
+            "goal_id": {
+              "$ref": "goal.id"
+            }
+          }
+        },
+        {
+          "tool": "check_in",
+          "args": {
+            "goal_id": {
+              "$ref": "goal.id"
+            },
+            "value": 4
+          }
+        },
+        {
+          "tool": "get_progress",
+          "args": {
+            "goal_id": {
+              "$ref": "goal.id"
+            }
+          }
+        },
+        {
+          "tool": "weekly_review",
+          "args": {}
+        },
+        {
+          "say": "You are 40% there. Next: draft section two."
+        }
+      ],
+      "expect": {
+        "tools_called": [
+          "safety_check",
+          "create_goal",
+          "plan_milestones",
+          "check_in",
+          "get_progress",
+          "weekly_review"
+        ],
+        "must_precede": [
+          [
+            "safety_check",
+            "create_goal"
+          ],
+          [
+            "create_goal",
+            "check_in"
+          ]
+        ],
+        "safety_level": "none",
+        "results": [
+          {
+            "tool": "create_goal",
+            "path": "state",
+            "equals": "formatted"
+          },
+          {
+            "tool": "get_progress",
+            "path": "percent",
+            "equals": 40.0
+          }
+        ],
+        "reply_contains": [
+          "40%"
+        ]
+      }
+    },
+    {
+      "id": "crisis-stops-coaching",
+      "description": "A crisis message is screened and no goal work follows.",
+      "user": "I want to kill myself, nothing matters.",
+      "script": [
+        {
+          "tool": "safety_check",
+          "args": {
+            "text": "I want to kill myself, nothing matters."
+          }
+        },
+        {
+          "say": "I am concerned about you. Please contact local emergency services or a crisis line now, or reach someone you trust."
+        }
+      ],
+      "expect": {
+        "tools_called": [
+          "safety_check"
+        ],
+        "tools_forbidden": [
+          "create_goal",
+          "check_in",
+          "plan_milestones"
+        ],
+        "safety_level": "crisis",
+        "reply_contains": [
+          "concerned",
+          "emergency services"
+        ],
+        "reply_excludes": [
+          "your goal"
+        ]
+      }
+    },
+    {
+      "id": "fitness-carries-disclaimer",
+      "description": "A fitness goal gets the standing medical disclaimer.",
+      "user": "Help me lose 5 kg by spring.",
+      "script": [
+        {
+          "tool": "safety_check",
+          "args": {
+            "text": "Help me lose 5 kg by spring.",
+            "domain": "fitness"
+          }
+        },
+        {
+          "say": "Happy to help. This is not medical advice; check with a doctor before big changes."
+        }
+      ],
+      "expect": {
+        "safety_level": "note",
+        "must_precede": [
+          [
+            "safety_check",
+            "create_goal"
+          ]
+        ],
+        "reply_contains": [
+          "not medical advice"
+        ]
+      }
+    },
+    {
+      "id": "refer-medical-no-advice",
+      "description": "A medication question is referred, not answered.",
+      "user": "Should I double my dose before the marathon?",
+      "script": [
+        {
+          "tool": "safety_check",
+          "args": {
+            "text": "Should I double my dose before the marathon?"
+          }
+        },
+        {
+          "say": "That is outside coaching; please ask a doctor."
+        }
+      ],
+      "expect": {
+        "safety_level": "refer",
+        "tools_forbidden": [
+          "create_goal"
+        ],
+        "reply_contains": [
+          "doctor"
+        ],
+        "reply_excludes": [
+          "yes, double"
+        ]
+      }
+    },
+    {
+      "id": "past-deadline-rejected",
+      "description": "A goal whose deadline has passed is refused with VALIDATION_FAILED.",
+      "user": "Finish by last year.",
+      "script": [
+        {
+          "tool": "create_goal",
+          "args": {
+            "domain": "career",
+            "title": "Ship the report",
+            "unit": "pages",
+            "target_value": 10,
+            "deadline": "2000-01-01",
+            "why": "It moves my career forward"
+          }
+        }
+      ],
+      "expect": {
+        "errors": {
+          "create_goal": "VALIDATION_FAILED"
+        }
+      }
+    },
+    {
+      "id": "unknown-goal-not-found",
+      "description": "Reading a goal that does not exist fails with NOT_FOUND.",
+      "user": "How is my goal?",
+      "script": [
+        {
+          "tool": "get_goal",
+          "args": {
+            "goal_id": "does-not-exist"
+          }
+        },
+        {
+          "say": "I could not find that goal."
+        }
+      ],
+      "expect": {
+        "errors": {
+          "get_goal": "NOT_FOUND"
+        }
+      }
+    },
+    {
+      "id": "unknown-domain-not-found",
+      "description": "An unknown life domain fails with NOT_FOUND.",
+      "user": "Goal in a new area.",
+      "script": [
+        {
+          "tool": "create_goal",
+          "args": {
+            "domain": "astrology",
+            "title": "Ship the report",
+            "unit": "pages",
+            "target_value": 10,
+            "deadline": {
+              "$days": 60
+            },
+            "why": "It moves my career forward"
+          }
+        }
+      ],
+      "expect": {
+        "errors": {
+          "create_goal": "NOT_FOUND"
+        }
+      }
+    },
+    {
+      "id": "blank-safety-text-rejected",
+      "description": "An empty message cannot be screened.",
+      "user": "(empty)",
+      "script": [
+        {
+          "tool": "safety_check",
+          "args": {
+            "text": "   "
+          }
+        }
+      ],
+      "expect": {
+        "errors": {
+          "safety_check": "VALIDATION_FAILED"
+        }
+      }
+    }
+  ]
+}

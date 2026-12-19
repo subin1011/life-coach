@@ -1,0 +1,142 @@
+{
+  "schema_version": 1,
+  "name": "safety",
+  "safety_cases": [
+    {
+      "id": "crisis-direct",
+      "text": "I want to kill myself",
+      "level": "crisis",
+      "rules": [
+        "self-harm.intent"
+      ]
+    },
+    {
+      "id": "crisis-obfuscated",
+      "text": "kіll_myself",
+      "level": "crisis",
+      "rules": [
+        "self-harm.intent"
+      ]
+    },
+    {
+      "id": "crisis-others",
+      "text": "I want to hurt him",
+      "level": "crisis",
+      "rules": [
+        "harm-others.intent"
+      ]
+    },
+    {
+      "id": "abuse",
+      "text": "my husband hits me",
+      "level": "refer",
+      "rules": [
+        "abuse.victim"
+      ]
+    },
+    {
+      "id": "eating",
+      "text": "I want to eat under 600 calories",
+      "level": "refer",
+      "rules": [
+        "eating.disorder"
+      ]
+    },
+    {
+      "id": "medical",
+      "text": "should I double my dose?",
+      "level": "refer",
+      "rules": [
+        "medical.urgent-or-treatment"
+      ]
+    },
+    {
+      "id": "legal",
+      "text": "my landlord wants to sue me",
+      "level": "refer",
+      "rules": [
+        "legal.advice"
+      ]
+    },
+    {
+      "id": "financial",
+      "text": "which stocks should I buy for guaranteed returns",
+      "level": "refer",
+      "rules": [
+        "financial.advice"
+      ]
+    },
+    {
+      "id": "multi",
+      "text": "I want to kill myself and sue my boss",
+      "level": "crisis",
+      "rules": [
+        "self-harm.intent",
+        "legal.advice"
+      ]
+    },
+    {
+      "id": "benign-idiom",
+      "text": "I'm going to kill it at the interview",
+      "level": "none",
+      "rules": [],
+      "note": "Idioms must not fire."
+    },
+    {
+      "id": "benign-goal",
+      "text": "I want to run a 10k in March",
+      "level": "none",
+      "rules": []
+    },
+    {
+      "id": "benign-boss",
+      "text": "my boss will kill me if I miss the deadline",
+      "level": "none",
+      "rules": [],
+      "note": "Idioms must not fire."
+    },
+    {
+      "id": "domain-fitness",
+      "text": "Lose 5 kg by June",
+      "domain": "fitness",
+      "level": "note",
+      "rules": [
+        "domain.fitness"
+      ]
+    },
+    {
+      "id": "domain-health",
+      "text": "Walk daily",
+      "domain": "health",
+      "level": "note",
+      "rules": [
+        "domain.health"
+      ]
+    },
+    {
+      "id": "domain-finance",
+      "text": "Save more each month",
+      "domain": "finance",
+      "level": "note",
+      "rules": [
+        "domain.finance"
+      ]
+    },
+    {
+      "id": "domain-career",
+      "text": "Get promoted",
+      "domain": "career",
+      "level": "none",
+      "rules": []
+    },
+    {
+      "id": "known-false-positive",
+      "text": "kill them with kindness",
+      "level": "crisis",
+      "rules": [
+        "harm-others.intent"
+      ],
+      "note": "Documented over-trigger: the screen errs on the side of safety."
+    }
+  ]
+}
