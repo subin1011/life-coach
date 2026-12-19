@@ -1,7 +1,10 @@
 # Planning for obstacles
 
-Positive thinking alone does not carry people through a long career change. Use WOOP, a short
-method from motivation research (Gabriele Oettingen):
+Positive thinking alone does not carry people through a long career change. Use WOOP (Wish, Outcome,
+Obstacle, Plan), a short method from motivation research by Gabriele Oettingen. It combines
+mental contrasting (picture the good result, then the real obstacle) with an if-then plan. It
+works best for wishes the person thinks are possible; if they do not, shrink the wish first.
+The steps:
 
 1. **Wish**: the goal, in one line.
 2. **Outcome**: the best result. Ask the person to picture it for a moment.

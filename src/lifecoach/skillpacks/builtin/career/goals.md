@@ -14,14 +14,16 @@ Example: "By 31 March, apply to 20 data analyst roles and complete 2 portfolio p
 
 Use the `check_smart` tool on a draft goal and fix what it flags before moving on.
 
-## Bigger goals: objective and key results (OKR)
+## Bigger goals: Objectives and Key Results (OKR)
 
 For a goal that takes a quarter or more, write one objective (inspiring, qualitative) and 2 to 4 key
-results (numbers). Example objective: "Become a confident backend developer." Key results: "Ship 2
-side projects", "Pass 1 certification", "Do 6 mock interviews."
+results (numbers). Example objective: "Become a confident backend developer." Key results: "Pass 1
+certification", "Get 3 interview invitations", "Get feedback on 2 finished projects from
+senior engineers." Weekly actions (like mock interviews) support the key results; they are not the
+results.
 
 Key results are about results, not chores. Review them weekly and score progress from 0 to 100%.
-Hitting about 70% of a stretch goal is normal; hitting 100% every time means the goal was too easy.
+Many teams treat about 70% on a stretch goal as normal (this is a convention, not a rule); hitting 100% every time means the goal was too easy.
 
 ## Milestones
 

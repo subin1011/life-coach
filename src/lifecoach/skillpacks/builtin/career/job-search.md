@@ -8,14 +8,15 @@
 
 ## Weekly targets
 
-Set targets for actions, not outcomes. A typical week might be: 5 quality applications, 3 messages
+The numbers here are starting points, not rules. Set targets for actions, not outcomes. A typical week might be: 5 quality applications, 3 messages
 to people in target companies, 1 conversation, 2 hours of skill practice. Adjust to the person's
 time. A few tailored applications usually beat many copy-paste ones.
 
 ## Read the signals
 
-If there are no replies after about 15 to 20 applications, look at the funnel before working
-harder: Is the CV getting screened out? Are the roles a poor fit? Are interviews not converting?
+If there are no replies after roughly 15 to 20 applications, look at each step before working
+harder: Is the CV getting screened out? Are the roles a poor fit? Are interviews not leading to
+offers?
 Fix the weakest step first.
 
 ## Staying steady

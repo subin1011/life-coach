@@ -2,12 +2,18 @@
 
 from __future__ import annotations
 
+import asyncio
 import re
+from pathlib import Path
 
 import pytest
 
+from lifecoach.domains import DomainRegistry
+from lifecoach.mcp import build_server
+from lifecoach.mcp.goal_tools import service_factory_for
 from lifecoach.skillpacks.pack import SkillPack
 from lifecoach.skillpacks.registry import BUILTIN_DIR, PackRegistry
+from lifecoach.storage import StoreKind, StoreRegistry
 
 REQUIRED_SECTIONS = {
     "intro",
@@ -68,4 +74,18 @@ def test_pack_text_has_no_contact_details_or_urls(career: SkillPack) -> None:
 
 def test_every_section_file_is_listed() -> None:
     files = {p.name for p in (BUILTIN_DIR / "career").glob("*.md")}
-    assert len(files) == len(REQUIRED_SECTIONS)
+    assert files == {f"{section}.md" for section in REQUIRED_SECTIONS}
+
+
+def test_pack_names_real_tools_and_never_promises_results(
+    career: SkillPack, tmp_path: Path
+) -> None:
+    factory = service_factory_for(
+        StoreRegistry.for_local(tmp_path), StoreKind.LOCAL, DomainRegistry()
+    )
+    names = {t.name for t in asyncio.run(build_server(service_factory=factory).list_tools())}
+    assert {"check_smart", "safety_check", "get_progress", "weekly_review"} <= names
+    text = "\n".join(s.body for s in career.sections)
+    for tool in ("check_smart", "safety_check", "get_progress", "weekly_review"):
+        assert f"`{tool}`" in text
+    assert "Never promise a result" in text

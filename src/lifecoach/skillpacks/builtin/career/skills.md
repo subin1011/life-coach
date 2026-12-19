@@ -8,7 +8,9 @@ that appear most often. Work on those first.
 
 ## Practise on purpose
 
-Deliberate practice beats hours spent. For each skill:
+Deliberate practice (studied by Anders Ericsson) means focused practice with a clear goal,
+feedback, and ideally a good teacher or coach. Hours alone do not guarantee improvement. For each
+skill:
 
 - Pick one specific sub-skill to improve this week.
 - Work slightly beyond what is comfortable.

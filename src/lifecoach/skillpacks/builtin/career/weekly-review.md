@@ -4,7 +4,7 @@ Hold a 15 to 20 minute review once a week. Ask:
 
 1. **Wins**: What did you ship or learn that moves your career forward?
 2. **Numbers**: How did the week compare with the targets (applications, practice hours,
-   conversations)? Use the progress tools for the counts.
+   conversations)? Use the `get_progress` tool for the counts and `weekly_review` for the summary.
 3. **Obstacle**: What got in the way? Does the WOOP plan need to change?
 4. **Learning**: What did you learn about the market, the role, or yourself?
 5. **Next week**: Pick the top 1 to 3 actions, with a day and time for each.
