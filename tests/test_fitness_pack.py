@@ -33,4 +33,4 @@ def test_boundaries_section_sends_medical_topics_to_professionals() -> None:
 
 def test_pack_gives_no_dosing_or_calorie_numbers() -> None:
     text = " ".join(s.body for s in load_pack(BUILTIN_DIR / "fitness").sections).casefold()
-    assert not re.search(r"\d+\s*(mg|kcal|calories)\b", text)
+    assert not re.search(r"\d[\d,.]*\s*(mg|g|kcal|cal|calories)\b", text)

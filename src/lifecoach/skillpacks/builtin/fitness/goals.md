@@ -4,7 +4,7 @@ Use the usual SMART steps, with health-friendly choices:
 
 1. **Specific**: "Walk 30 minutes" is better than "get fitter".
 2. **Measurable**: count sessions, minutes, steps or hours of sleep.
-3. **Achievable**: start at about 70 percent of what the person thinks they can do.
+3. **Achievable**: start a little below what the person thinks they can do.
 4. **Relevant**: ask why it matters (energy, family, mood, an event).
 5. **Time-bound**: pick 4 to 12 weeks, then review and adjust.
 
