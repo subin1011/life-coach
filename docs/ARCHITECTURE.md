@@ -191,6 +191,27 @@ Reminders are content-free (D6): they hold a goal *id*, a channel and a short pl
   send only if that save succeeds (a competing dispatcher gets `CONFLICT`: at-most-once). A
   cross-tenant due scan cannot go through RLS; it needs a dedicated dispatcher role, decided in T33.
 
+### Local reminders (T34)
+
+`storage/local_reminders.py` (`LocalReminderStore`, `local_reminder_factory`) keeps reminders for
+local-only goals in `reminders.json` beside `goals.json`, using the goal store's atomic, locked,
+backed-up writes and the same lock (so `.bak.1-3` backups apply). Nothing is uploaded: the file holds
+ids, cadence, channel and the plain template, never goal text.
+
+- Same port and `updated_at` token contract as Postgres (UUID ids, `CONFLICT`/`NOT_FOUND`,
+  `list_reminders` newest first, `list_due` earliest first, limit 1..100, aware `now`).
+- **Stricter than Postgres, by design:** only `pull` and `ics` channels (push channels would mean
+  uploading the reminder to the cloud worker), and a new reminder's goal must be a formatted local
+  goal (drafts raise `GOAL_NOT_FORMATTED`). T32 tools must not assume a channel valid on one store is
+  valid on the other.
+- The goal link is checked on create and when `goal_id` changes, not on every update, so archiving or
+  removing a goal never blocks its reminder. The check reads goals without the lock; it runs inside the
+  single lock `save_reminder` takes (the lock is not reentrant).
+- Unreadable rows, or hand-edited rows with a push channel, are skipped and logged by id in list
+  paths; `get_reminder` raises. A corrupt file fails the call and is left untouched.
+- `LocalGoalStore.file_lock/read_file_rows/write_file_rows` only accept the allow-listed
+  `reminders.json`, so they cannot rewrite `goals.json`.
+
 ## Observability and log redaction (T53)
 
 `lifecoach/observability.py` configures one JSON-per-line handler on stderr (`LIFECOACH_LOG_LEVEL`).

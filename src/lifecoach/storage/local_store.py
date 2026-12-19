@@ -62,6 +62,8 @@ LOCAL_USER_ID = "local"
 GOALS_FILE = "goals.json"
 CHECKINS_FILE = "checkins.json"
 IDEMPOTENCY_FILE = "idempotency.json"
+REMINDERS_FILE = "reminders.json"
+_SHARED_FILES = frozenset({REMINDERS_FILE})
 BACKUPS_KEPT = 3
 LOCK_TIMEOUT_SECONDS = 10.0
 
@@ -253,6 +255,22 @@ class LocalGoalStore(Repository):
         """The goal or draft with this id, or ``None``. Lets callers tell a draft from a miss."""
         return next((d for d in self._documents() if d.id == goal_id), None)
 
+    # -- shared file mechanics (used by the local reminder store) -----------------------------
+
+    @contextmanager
+    def file_lock(self) -> Iterator[None]:
+        """Hold the store's write lock. Not reentrant: do not call a locked method inside it."""
+        with self._locked():
+            yield
+
+    def read_file_rows(self, name: str) -> list[dict[str, Any]]:
+        """Rows of a companion file (``reminders.json`` only); no lock is taken."""
+        return self._read_rows(_shared_name(name))
+
+    def write_file_rows(self, name: str, rows: list[dict[str, Any]]) -> None:
+        """Atomically replace a companion file with a backup; the caller holds :meth:`file_lock`."""
+        self._write(_shared_name(name), rows)
+
     # -- internals -------------------------------------------------------------------------
 
     def _save(self, goal: Goal) -> Goal:
@@ -284,7 +302,7 @@ class LocalGoalStore(Repository):
         if not isinstance(data, list) or not all(isinstance(row, dict) for row in data):
             raise ValidationFailedError(
                 [
-                    f"{name} is not a valid goal store file; it was left untouched. "
+                    f"{name} is not a valid local store file; it was left untouched. "
                     f"Backups, if any, are next to it as {name}.bak.1 to {name}.bak.{BACKUPS_KEPT}."
                 ]
             )
@@ -360,6 +378,12 @@ def _parse(raw: dict[str, Any]) -> GoalDocument:
         raise ValidationFailedError(
             [f"goal '{raw.get('id', '?')}' in {GOALS_FILE} is not valid: {error!s}"]
         ) from error
+
+
+def _shared_name(name: str) -> str:
+    if name not in _SHARED_FILES:
+        raise ValidationFailedError([f"{name} is not a companion file of the local store."])
+    return name
 
 
 def _is_formatted(stored: GoalDocument | None) -> bool:

@@ -9,7 +9,7 @@ from lifecoach.reminders import Reminder
 
 
 class ReminderRepository(ABC):
-    """Persistence for one user's reminders (cloud store only; local reminders are T34)."""
+    """Persistence for one user's reminders (Postgres, or ``LocalReminderStore`` locally)."""
 
     @abstractmethod
     def save_reminder(self, reminder: Reminder) -> Reminder:
