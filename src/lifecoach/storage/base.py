@@ -151,7 +151,7 @@ class Repository(ABC):
         """One goal by id, or ``None`` when it does not exist for this user."""
 
     def is_draft(self, goal_id: str) -> bool:
-        """Whether ``goal_id`` is a draft that ``get_goal`` hides (only the local store has any)."""
+        """Whether ``goal_id`` is a draft that ``get_goal`` hides (default: none are)."""
         return False
 
     @abstractmethod

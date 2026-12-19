@@ -219,8 +219,9 @@ class CoachService:
 
         Idempotent: an already archived goal is returned as it is, whatever ``expected_updated_at``
         says. Otherwise a stale ``expected_updated_at`` raises :class:`ConflictError` and writes
-        nothing. Raises :class:`NotFoundError` for an unknown goal and
-        :class:`ValidationFailedError` for a naive datetime.
+        nothing. Raises :class:`NotFoundError` for an unknown goal,
+        :class:`GoalNotFormattedError` for a draft and :class:`ValidationFailedError` for a naive
+        datetime.
         """
         expected = _checked_version(expected_updated_at)
         goal = self._find(goal_id)
@@ -280,9 +281,10 @@ class CoachService:
     def weekly_review(self, domain: str | None = None) -> ReviewOut:
         """Streak + goal status + prompts, optionally for one domain.
 
-        The streak counts check-ins on every goal that is not archived (paused and done goals
-        included) in the chosen domain; reports cover active goals only. With no domain and no
-        active goals the prompts of every domain are returned, so there is still something to ask.
+        The streak counts check-ins on every formatted goal (paused and done goals included;
+        drafts and archived goals are not) in the chosen domain; reports cover active goals only.
+        With no domain and no active goals the prompts of every domain are returned, so there is
+        still something to ask.
         """
         today = self._today()
         reports = [r for r in self.reports() if domain in (None, r.goal.domain)]
