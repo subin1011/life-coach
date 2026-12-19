@@ -79,7 +79,25 @@ never include the draft's own words.
 
 ## Out of scope here
 
-File naming and layout, locking, atomic writes and backups (T20); filling drafts (T22); refusing coaching on drafts (T25).
+Filling drafts (T22); refusing coaching on drafts (T25).
+
+## Storage (`LocalGoalStore`)
+
+Code: `src/lifecoach/storage/local_store.py`. Under `<data dir>/users/<user_id>/` (owner-only
+permissions): `goals.json` is a list of goal documents (drafts and formatted goals together),
+`checkins.json` the check-ins, `<file>.bak.1`..`.bak.3` the three previous contents (newest
+first) and `.lock` the write lock.
+
+- Writes are atomic (temp file, fsync, rename) and each is one read-modify-write under an
+  inter-process lock (`filelock`); a writer waits up to 10 s, then fails with `CONFLICT`.
+  Reads take no lock.
+- A file that is not a JSON list of objects fails the call with `VALIDATION_FAILED` and is never
+  overwritten or rotated into the backups; restore by copying a `.bak` file over it.
+- An unfinished `draft.v1` document reads as a `DraftGoal`; `list_goals()` omits it. A complete
+  goal whose state is `draft` reads as a `Goal` and appears in both `list_goals()` and
+  `list_drafts()`. `get(id)` returns either; test `state`, not the type (T25).
+- Saving a `Goal` over a draft id promotes it (same id, version-checked). A formatted goal can
+  not be saved back as a draft with `save_draft`. Check-ins on a draft raise `GOAL_NOT_FORMATTED`.
 
 ## Versioning
 

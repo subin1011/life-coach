@@ -17,7 +17,7 @@ from typing import Protocol
 
 from lifecoach.errors import StoreNotConfiguredError
 from lifecoach.storage.base import Repository, validate_user_id
-from lifecoach.storage.json_files import LOCAL_USER_ID, JsonFileRepository
+from lifecoach.storage.local_store import LOCAL_USER_ID, LocalGoalStore
 
 
 class StoreKind(str, Enum):
@@ -54,7 +54,7 @@ def local_factory(root: Path) -> RepositoryFactory:
     """Factory for the file-backed store rooted at ``root``."""
 
     def build(owner: StoreOwner) -> Repository:
-        return JsonFileRepository(root, owner.user_id)
+        return LocalGoalStore(root, owner.user_id)
 
     return build
 

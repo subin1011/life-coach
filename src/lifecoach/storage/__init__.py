@@ -3,6 +3,7 @@
 from lifecoach.storage.base import Repository
 from lifecoach.storage.isolation import RlsNotEnforcedError, cloud_factory, verify_rls_enforced
 from lifecoach.storage.json_files import JsonFileRepository
+from lifecoach.storage.local_store import LocalGoalStore
 from lifecoach.storage.postgres import PostgresRepository, postgres_factory
 from lifecoach.storage.registry import (
     LocalOwner,
@@ -16,6 +17,7 @@ from lifecoach.storage.registry import (
 
 __all__ = [
     "JsonFileRepository",
+    "LocalGoalStore",
     "LocalOwner",
     "PostgresRepository",
     "Repository",

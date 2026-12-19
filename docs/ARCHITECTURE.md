@@ -5,7 +5,7 @@ src/lifecoach/
   models.py        pure dataclasses (Goal, CheckIn, Domain, Milestone)
   domains/         DomainRegistry + builtin/*.json  (add a life area = add a JSON file)
   frameworks/      deterministic coaching logic: smart.py, breakdown.py, progress.py
-  storage/         Repository (port) + JsonFileRepository and PostgresRepository (adapters)
+  storage/         Repository (port) + LocalGoalStore (files) and PostgresRepository (adapters)
                    StoreRegistry.get(StoreKind, owner) -> user-scoped Repository; the service
                    only ever receives a repository. Unconfigured store -> STORE_NOT_CONFIGURED
   ids.py           ULID goal ids (globally unique, so cross-store copies cannot collide)
