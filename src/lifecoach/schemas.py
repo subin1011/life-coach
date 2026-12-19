@@ -13,6 +13,12 @@ from pathlib import Path
 from typing import Any
 
 from lifecoach.dto import OUTPUT_MODELS
+from lifecoach.localfile import (
+    DRAFT_CONTENT_FIELDS,
+    DRAFT_SCHEMA_FILE,
+    DRAFT_SCHEMA_ID,
+    Provenance,
+)
 from lifecoach.models import (
     GOAL_SCHEMA_VERSION,
     Goal,
@@ -126,6 +132,45 @@ def goal_json_schema() -> dict[str, Any]:
     }
 
 
+def _draft_field(name: str) -> dict[str, Any]:
+    """Relax one goal field for a draft: ``null`` means unanswered, blank text means unanswered."""
+    if name in ("start_value", "target_value"):
+        return {"type": ["number", "null"]}
+    if name in ("start_date", "deadline"):
+        return {"type": ["string", "null"], "pattern": r"^(\s*|[0-9]{4}-[0-9]{2}-[0-9]{2})$"}
+    return {"type": ["string", "null"]}
+
+
+def draft_goal_json_schema() -> dict[str, Any]:
+    """Build the ``draft.v1`` JSON Schema (draft 2020-12) for a local draft goal file."""
+    goal = _field_schemas()
+    properties: dict[str, Any] = {"id": goal["id"], "state": {"const": GoalState.DRAFT.value}}
+    for name in ("schema_version", "source", "status", "origin_id", "updated_at"):
+        properties[name] = goal[name]
+    for name in DRAFT_CONTENT_FIELDS:
+        properties[name] = _draft_field(name)
+    properties["notes"] = {"type": ["string", "null"]}
+    properties["provenance"] = {
+        "type": "object",
+        "properties": {name: _choice(Provenance) for name in DRAFT_CONTENT_FIELDS},
+        "additionalProperties": False,
+    }
+    return {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "$id": DRAFT_SCHEMA_ID,
+        "title": "Draft goal",
+        "description": (
+            "A goal the user has started but the formatter has not completed. Only id and state "
+            "are required; null or absent means not answered yet. Structural contract: "
+            "validate_draft_goal is the authority and also rejects impossible calendar dates."
+        ),
+        "type": "object",
+        "properties": properties,
+        "required": ["id", "state"],
+        "additionalProperties": False,
+    }
+
+
 def render_goal_schema() -> str:
     """Serialise the goal schema exactly as it is committed (stable key order, newline)."""
     return json.dumps(goal_json_schema(), indent=2) + "\n"
@@ -148,7 +193,10 @@ def render_schema(schema: dict[str, Any]) -> str:
 
 def write_schemas(directory: Path) -> list[Path]:
     """Write every schema into ``directory`` and return the files written."""
-    files = {GOAL_SCHEMA_FILE: render_goal_schema()}
+    files = {
+        GOAL_SCHEMA_FILE: render_goal_schema(),
+        DRAFT_SCHEMA_FILE: render_schema(draft_goal_json_schema()),
+    }
     files.update({f"{DTO_SCHEMA_DIR}/{n}": render_schema(s) for n, s in dto_json_schemas().items()})
     written = []
     for name, text in files.items():

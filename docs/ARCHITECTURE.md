@@ -59,6 +59,9 @@ and a drift test fails if the committed file and the model diverge. `validate_fo
 items with stable codes (`MISSING_TARGET`, `NO_DEADLINE`, ...) and RFC 6901 pointers. Rules that
 need a clock (deadline in the future, horizon length) stay in `validate_goal`.
 
+Local files may also hold an unfinished `draft`; see [LOCAL_GOAL_FILE.md](LOCAL_GOAL_FILE.md)
+for the file spec (`schemas/goal.draft.v1.json`, `validate_draft_goal`, `parse_goal_file`).
+
 ## Outputs and errors
 
 Every `CoachService` use-case returns a DTO from `dto.py` and signals failure with a
