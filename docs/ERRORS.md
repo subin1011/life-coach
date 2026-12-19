@@ -10,7 +10,7 @@ rename or reuse one, only add.
 | `GOAL_NOT_FORMATTED` | `GoalNotFormattedError` | Goal state is not `formatted` | `check_in` on a draft/archived goal (central gate: T25) |
 | `NOT_FOUND` | `NotFoundError` | Goal or domain missing, or not visible to the caller | `add_goal` (domain), `check_in` (goal), `weekly_review` (domain), `Repository.add_check_in` / `save_goal` (unknown goal) |
 | `VALIDATION_FAILED` | `ValidationFailedError` | Input is invalid, e.g. a goal that is not SMART; `issues` lists each problem | `add_goal` |
-| `FORBIDDEN` | `ForbiddenError` | Authenticated but not allowed | `Principal.require_scope` (T09); token scopes (T10) |
+| `FORBIDDEN` | `ForbiddenError` | Authenticated but not allowed | `Principal.require_scope` (T09); every tool declares a scope via `@requires_scope` (T11, [IdP setup](IDP_SETUP.md)) |
 | `UNAUTHENTICATED` | `UnauthenticatedError` | No valid credentials | `current_principal()` with no principal (T09); missing/invalid bearer token on `/mcp` (HTTP 401, T10) |
 | `RATE_LIMITED` | `RateLimitedError` | Usage limit exceeded | reserved: limits (T13) |
 | `STORE_NOT_CONFIGURED` | `StoreNotConfiguredError` | The requested store (e.g. cloud) has no backend configured | `StoreRegistry.get` for an unregistered kind (cloud until `postgres_factory` is registered) |
