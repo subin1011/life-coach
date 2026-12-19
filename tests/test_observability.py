@@ -12,6 +12,7 @@ import pytest
 from lifecoach.api import create_app
 from lifecoach.audit import InMemoryAuditSink
 from lifecoach.auth import AuthMethod, Principal, principal_scope
+from lifecoach.errors import RateLimitedError
 from lifecoach.mcp.guardrails import Guardrails
 from lifecoach.observability import (
     REDACTED,
@@ -21,6 +22,7 @@ from lifecoach.observability import (
     redact,
     request_id_var,
 )
+from lifecoach.ratelimit import SlidingWindowRateLimiter
 from lifecoach.settings import Settings
 
 JWT = "eyJhbGciOiJSUzI1NiJ9.eyJzdWIiOiJ1MSJ9.c2lnbmF0dXJl"
@@ -46,15 +48,77 @@ def _restore_root_logger():
         "{'title': 'quit my job'}",
         "refresh_token=abc123&x=1",
         "mail alice@example.com now",
+        "DB_PASSWORD=abc and AWS_SECRET_ACCESS_KEY=abc private_key=abc",
+        "password: my secret phrase here",
+        "notes: buy a house in Goa",
+        "Authorization: Token abc",
+        "Cookie: sid=abc; other=1",
+        'password="a\\"b c"',
+        "redis://:pw@h:6379",
+        "key sk-ant-abcdefghijklmnop1234 ghp_abcdefghijklmnop1234 AKIAABCDEFGHIJKLMNOP",
+        "truncated eyJhbGciOiJSUzI1NiJ9.eyJzdWIi",
     ],
 )
 def test_redact_masks_secrets(text):
     out = redact(text)
     assert REDACTED in out
-    for leaked in (JWT, "abc.def-123", "s3cretpw", "hunter2", "private note", "quit my job"):
+    leaks = (
+        JWT, "abc.def-123", "s3cretpw", "hunter2", "private note", "quit my job", "phrase",
+        "Goa", "Token abc", "other=1", "b c", "pw", "sk-ant", "ghp_", "AKIA", "eyJ",
+    )  # fmt: skip
+    for leaked in leaks:
         assert leaked not in out
     assert "alice@example.com" not in out
     assert "abc123" not in out
+
+
+def test_malformed_log_call_never_raises():
+    stream = io.StringIO()
+    configure_logging("INFO", stream)
+    logging.getLogger("t53").warning("bad %d", "x")
+    assert "bad %d" in json.loads(stream.getvalue())["message"]
+
+
+def test_named_logger_handler_and_uvicorn_are_redacted():
+    seen = io.StringIO()
+    named = logging.getLogger("t53.own")
+    handler = logging.StreamHandler(seen)
+    named.addHandler(handler)
+    stream = io.StringIO()
+    uv = logging.getLogger("uvicorn.error")
+    uv.addHandler(logging.StreamHandler(io.StringIO()))
+    uv.propagate = False
+    configure_logging("INFO", stream)
+    try:
+        named.warning("password=abc")
+        uv.warning("token=zzz")
+    finally:
+        named.removeHandler(handler)
+    assert "abc" not in seen.getvalue()
+    assert "zzz" not in stream.getvalue()
+    assert "uvicorn.error" in stream.getvalue()
+
+
+def test_request_id_is_reset_after_the_call():
+    sink = InMemoryAuditSink()
+
+    def boom() -> None:
+        raise ValueError("x")
+
+    caller = principal_scope(Principal("u1", frozenset(), AuthMethod.TOKEN))
+    with caller, pytest.raises(ValueError, match="x"):
+        Guardrails(audit=sink).wrap(boom)()
+    assert request_id_var.get() is None
+
+
+def test_request_id_is_reset_when_rate_limited():
+    limiter = SlidingWindowRateLimiter(1, 60)
+    guarded = Guardrails(limiter=limiter).wrap(lambda: "ok")
+    with principal_scope(Principal("u1", frozenset(), AuthMethod.TOKEN)):
+        guarded()
+        with pytest.raises(RateLimitedError):
+            guarded()
+    assert request_id_var.get() is None
 
 
 def test_redact_leaves_plain_text_alone():

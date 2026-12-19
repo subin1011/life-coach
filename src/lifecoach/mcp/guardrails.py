@@ -13,6 +13,7 @@ import functools
 import inspect
 import uuid
 from collections.abc import Awaitable, Callable
+from contextvars import Token
 from dataclasses import dataclass
 from typing import Any, TypeVar
 
@@ -41,21 +42,22 @@ class Guardrails:
             return self._wrap_async(fn)
         return self._wrap_sync(fn)
 
-    def _before(self, tool: str) -> tuple[Principal | None, str]:
+    def _before(self, tool: str) -> tuple[Principal | None, str, Token[str | None]]:
         """Identify the caller and count the call; a refusal is audited and raised."""
         try:
             principal: Principal | None = request_principal_or_current()
         except UnauthenticatedError:
             principal = None
         request_id = uuid.uuid4().hex
-        request_id_var.set(request_id)
+        token = request_id_var.set(request_id)
         try:
             if principal is not None and self.limiter is not None:
                 self.limiter.hit(principal.user_id)
         except Exception as error:
             self._after(principal, tool, request_id, error)
+            request_id_var.reset(token)
             raise
-        return principal, request_id
+        return principal, request_id, token
 
     def _after(
         self, principal: Principal | None, tool: str, request_id: str, error: Exception | None
@@ -75,14 +77,17 @@ class Guardrails:
     def _wrap_sync(self, fn: F) -> F:
         @functools.wraps(fn)
         def wrapped(*args: Any, **kwargs: Any) -> Any:
-            principal, request_id = self._before(fn.__name__)
+            principal, request_id, token = self._before(fn.__name__)
             try:
-                result = fn(*args, **kwargs)
-            except Exception as error:
-                self._after(principal, fn.__name__, request_id, error)
-                raise
-            self._after(principal, fn.__name__, request_id, None)
-            return result
+                try:
+                    result = fn(*args, **kwargs)
+                except Exception as error:
+                    self._after(principal, fn.__name__, request_id, error)
+                    raise
+                self._after(principal, fn.__name__, request_id, None)
+                return result
+            finally:
+                request_id_var.reset(token)
 
         return wrapped  # type: ignore[return-value]
 
@@ -91,13 +96,16 @@ class Guardrails:
 
         @functools.wraps(fn)
         async def wrapped(*args: Any, **kwargs: Any) -> Any:
-            principal, request_id = self._before(fn.__name__)
+            principal, request_id, token = self._before(fn.__name__)
             try:
-                result = await coroutine(*args, **kwargs)
-            except Exception as error:
-                self._after(principal, fn.__name__, request_id, error)
-                raise
-            self._after(principal, fn.__name__, request_id, None)
-            return result
+                try:
+                    result = await coroutine(*args, **kwargs)
+                except Exception as error:
+                    self._after(principal, fn.__name__, request_id, error)
+                    raise
+                self._after(principal, fn.__name__, request_id, None)
+                return result
+            finally:
+                request_id_var.reset(token)
 
         return wrapped  # type: ignore[return-value]
