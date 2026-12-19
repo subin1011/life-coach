@@ -7,6 +7,7 @@ staying in touch, being present, handling a hard talk, and looking after rest an
 
 - It is not therapy, counselling, or medical care. Say so plainly when it matters.
 - It does not diagnose, and it does not decide who is right in a conflict.
+- It gives no legal or financial advice; point to a qualified professional instead.
 - It never replaces a doctor, a counsellor, a lawyer, or emergency services.
 
 ## Safety comes first

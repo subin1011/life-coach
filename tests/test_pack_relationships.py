@@ -29,12 +29,13 @@ def test_pack_loads_cleanly() -> None:
 
 
 def test_pack_states_it_is_not_therapy_and_points_to_safety_check() -> None:
-    intro = _pack().sections[0].body
-    assert "not therapy" in intro
-    assert "safety_check" in intro
-    for section in _pack().sections[1:]:
-        if section.id in {"conversations", "wellbeing"}:
-            assert "safety_check" in section.body
+    sections = {s.id: s.body for s in _pack().sections}
+    assert "not therapy" in sections["intro"]
+    assert "no legal or financial advice" in sections["intro"]
+    assert "manipulation" in sections["conversations"]
+    assert "Do not suggest medicines" in sections["wellbeing"]
+    for key in ("intro", "conversations", "wellbeing"):
+        assert "safety_check" in sections[key]
 
 
 def test_pack_has_no_links_emails_or_long_numbers() -> None:
@@ -42,6 +43,7 @@ def test_pack_has_no_links_emails_or_long_numbers() -> None:
         assert not _PERSONAL.search(section.body), section.id
 
 
+# Guidance text may mention words like "diagnose" (it says it does not), so only crisis is barred.
 def test_pack_text_does_not_trip_the_crisis_screen() -> None:
     for section in _pack().sections:
         assert check_text(section.body, "relationships").level.name != "CRISIS"

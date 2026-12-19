@@ -1,7 +1,8 @@
 # Preparing a hard conversation
 
-Use this only for everyday disagreements, such as chores, plans, or tone. If safety is a concern,
-use `safety_check` first and follow its action.
+Use this only for everyday disagreements, such as chores, plans, or tone. Whenever the person
+describes how the other person behaves, call `safety_check` first and follow its action. If there
+is control, threats, or fear, do not coach a talk; point to a qualified professional.
 
 ## Five steps
 
