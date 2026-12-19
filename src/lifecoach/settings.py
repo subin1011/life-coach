@@ -78,6 +78,19 @@ class Settings(BaseSettings):
     rate_limit_calls: int = Field(default=60, ge=1, le=100000)
     rate_limit_window_seconds: int = Field(default=60, ge=1, le=86400)
 
+    # Push delivery worker (T33). Email needs smtp_host and mail_from; webhooks need the signing
+    # secret. A channel that is not configured is simply not delivered (and never claimed).
+    smtp_host: str | None = None
+    smtp_port: int = Field(default=587, ge=1, le=65535)
+    smtp_username: str | None = None
+    smtp_password: str | None = Field(default=None, repr=False)
+    smtp_starttls: bool = True
+    mail_from: str | None = None
+    webhook_signing_secret: str | None = Field(default=None, repr=False, min_length=16)
+    delivery_batch_size: int = Field(default=50, ge=1, le=100)
+    delivery_interval_seconds: float = Field(default=30, ge=1, le=3600)
+    delivery_timeout_seconds: float = Field(default=10, ge=1, le=60)
+
     @field_validator("log_level", mode="before")
     @classmethod
     def _log_level_any_case(cls, value: object) -> object:
@@ -118,6 +131,8 @@ class Settings(BaseSettings):
             raise ValueError("mcp_auth_disabled cannot be combined with OAuth settings.")
         if self.mcp_auth_disabled and self.env is not Environment.LOCAL:
             raise ValueError("mcp_auth_disabled is only allowed in the local environment.")
+        if self.smtp_host and not self.mail_from:
+            raise ValueError("smtp_host needs mail_from.")
         return self
 
     @property

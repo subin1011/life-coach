@@ -189,9 +189,35 @@ Reminders are content-free (D6): they hold a goal *id*, a channel and a short pl
   `change_cadence`, `is_due`. An enabled reminder always has `next_due_at`.
 - **Repository.** `save_reminder` uses the same `updated_at` optimistic-concurrency token as goals.
   `list_due` returns only the caller's own enabled reminders and uses `reminders_due_idx`.
-- **For T33 (push worker).** Deliver *claim, then send*: save `mark_sent(reminder, now)` first and
-  send only if that save succeeds (a competing dispatcher gets `CONFLICT`: at-most-once). A
-  cross-tenant due scan cannot go through RLS; it needs a dedicated dispatcher role, decided in T33.
+## Push delivery (T33)
+
+`lifecoach/delivery/` (adapters, worker, wiring), port `storage/dispatch.py`, adapter
+`storage/postgres_dispatch.py`, migration 0004. Run it with `lifecoach deliver-reminders [--once]`.
+Only the `email` and `webhook` channels are pushed; `pull` and `ics` stay pull-side (T32).
+
+- **Claim, then send.** `claim_due` selects due rows `FOR UPDATE SKIP LOCKED`, applies the pure
+  `mark_sent` and commits, and only then does the worker send. Concurrent dispatchers get disjoint
+  claims, so an occurrence is delivered at most once; a failed send or a crash after the claim loses
+  that occurrence (no retry, by design: anti-spam, and downtime never replays a backlog). A row whose
+  stored cadence is unreadable is disabled and logged by id so it cannot block the queue.
+- **Dispatcher role.** The cross-tenant scan runs as `lifecoach_dispatcher` (NOLOGIN, NOBYPASSRLS,
+  reached by `SET ROLE`; grant it to the worker's login role). It is bound by FORCEd RLS and has its
+  own narrow policies: it reads push-channel reminders and `users.id/email/webhook_url` of their
+  owners, may update only `enabled, snooze_until, next_due_at, last_sent_at, updated_at` of enabled,
+  scheduled push reminders, and has no privilege on any other table or column. PostgreSQL checks the
+  SELECT policy against an UPDATE's new row too, which is why that policy admits disabled rows.
+  The worker refuses to start unless `verify_rls_enforced(sessions, "lifecoach_dispatcher")` passes.
+- **Destinations.** Email goes to `users.email`, webhooks to `users.webhook_url` (https only, CHECK
+  constraint; the app role may update it). A user without a destination is claimed and skipped.
+  Managing these from tools or the API is T32/T35.
+- **Adapters** (`ChannelAdapter.deliver(claim) -> DeliveryOutcome`; they return outcomes instead of
+  raising). Email: stdlib SMTP with STARTTLS. Webhook: signed JSON (`X-LifeCoach-Timestamp`,
+  `X-LifeCoach-Signature: sha256=HMAC(secret, timestamp + "." + body)`), timeout, no redirects, and an
+  SSRF guard: https only, no embedded credentials, every resolved address must be globally routable,
+  and the connection is pinned to the validated IP (Host and TLS server name kept) against DNS
+  rebinding. Payloads hold the template text and ids only, never goal text; logs hold reminder ids
+  and outcomes only. A channel is delivered only if configured (`LIFECOACH_SMTP_*` + `MAIL_FROM`,
+  `WEBHOOK_SIGNING_SECRET`), and the worker claims only channels it can deliver.
 
 ### Local reminders (T34)
 

@@ -7,8 +7,9 @@
 -- a malformed value raises an error instead. Set both `app.user_id` and `app.idp_subject` with
 -- set_config(..., true) (transaction-local) so pooled connections never leak a previous identity.
 -- The app must connect as (or SET ROLE to) `lifecoach_app`, never as the owner or a superuser.
--- Maintenance that must cross tenants (seeding built-in domains, a reminder dispatcher) needs its
--- own BYPASSRLS role: FORCE means even the owner sees no rows without `app.user_id`.
+-- Maintenance that must cross tenants (seeding built-in domains) needs its own BYPASSRLS role:
+-- FORCE means even the owner sees no rows without `app.user_id`. The reminder delivery worker (T33)
+-- does not: it uses `lifecoach_dispatcher`, which is bound by RLS and has narrow policies of its own.
 -- Deleting a user cascades to all their rows, audit_log included (privacy-rights deletion, T51).
 -- Not applied by the local CLI, which uses JsonFileRepository under LIFECOACH_DATA_DIR.
 -- tests/test_migrations.py proves this file and the migration chain produce the same schema.
@@ -17,6 +18,14 @@ DO $$
 BEGIN
     IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'lifecoach_app') THEN
         CREATE ROLE lifecoach_app NOLOGIN NOSUPERUSER NOBYPASSRLS;
+    END IF;
+END
+$$;
+
+DO $$
+BEGIN
+    IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'lifecoach_dispatcher') THEN
+        CREATE ROLE lifecoach_dispatcher NOLOGIN NOSUPERUSER NOBYPASSRLS;
     END IF;
 END
 $$;
@@ -33,6 +42,9 @@ CREATE TABLE users (
     -- Legacy baseline column, kept nullable: the IdP subject identifies users, not their email.
     email        TEXT UNIQUE,
     timezone     TEXT NOT NULL DEFAULT 'UTC' CONSTRAINT users_timezone_chk CHECK (timezone <> ''),
+    -- Where the push worker POSTs webhook reminders (T33); https only.
+    webhook_url  TEXT CONSTRAINT users_webhook_url_chk
+                 CHECK (webhook_url ~ '^https://[^[:space:]]+$' AND char_length(webhook_url) <= 2048),
     created_at   TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
@@ -164,6 +176,17 @@ CREATE POLICY users_by_subject_select ON users FOR SELECT
 CREATE POLICY users_by_subject_insert ON users FOR INSERT
     WITH CHECK (idp_subject = current_setting('app.idp_subject', true));
 
+-- Push delivery worker (T33): scheduling columns of enabled push-channel reminders, and the
+-- destination of users who have one. Nothing else.
+-- (PostgreSQL also applies the SELECT policy to an UPDATE's new row, so it must admit disabled rows.)
+CREATE POLICY reminders_dispatch_select ON reminders FOR SELECT TO lifecoach_dispatcher
+    USING (channel IN ('email', 'webhook'));
+CREATE POLICY reminders_dispatch_update ON reminders FOR UPDATE TO lifecoach_dispatcher
+    USING (enabled AND next_due_at IS NOT NULL AND channel IN ('email', 'webhook'))
+    WITH CHECK (channel IN ('email', 'webhook'));
+CREATE POLICY users_dispatch_select ON users FOR SELECT TO lifecoach_dispatcher
+    USING (EXISTS (SELECT 1 FROM reminders r WHERE r.user_id = users.id));
+
 CREATE POLICY domains_select ON domains FOR SELECT
     USING (user_id IS NULL OR user_id = app_user_id());
 CREATE POLICY domains_insert ON domains FOR INSERT WITH CHECK (user_id = app_user_id());
@@ -184,8 +207,14 @@ CREATE POLICY audit_log_insert ON audit_log FOR INSERT WITH CHECK (user_id = app
 
 GRANT USAGE ON SCHEMA public TO lifecoach_app;
 -- users: identity columns (id, idp_subject, created_at) are immutable for the app.
-GRANT SELECT, INSERT, DELETE, UPDATE (email, timezone) ON users TO lifecoach_app;
+GRANT SELECT, INSERT, DELETE, UPDATE (email, timezone, webhook_url) ON users TO lifecoach_app;
 GRANT SELECT, INSERT, UPDATE, DELETE ON domains, goals, check_ins, reminders TO lifecoach_app;
 GRANT SELECT, INSERT ON audit_log TO lifecoach_app;
 GRANT SELECT, INSERT, UPDATE ON idempotency_keys TO lifecoach_app;
 GRANT USAGE ON SEQUENCE check_ins_id_seq, audit_log_id_seq TO lifecoach_app;
+
+GRANT USAGE ON SCHEMA public TO lifecoach_dispatcher;
+GRANT SELECT ON reminders TO lifecoach_dispatcher;
+GRANT UPDATE (enabled, snooze_until, next_due_at, last_sent_at, updated_at)
+    ON reminders TO lifecoach_dispatcher;
+GRANT SELECT (id, email, webhook_url) ON users TO lifecoach_dispatcher;
