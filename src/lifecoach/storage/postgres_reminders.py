@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable
+import logging
+from collections.abc import Callable, Sequence
 from dataclasses import replace
 from datetime import datetime
 from typing import Any
@@ -42,6 +43,7 @@ REMINDERS = Table(
     Column("updated_at", DateTime(timezone=True), nullable=False),
 )
 
+_LOG = logging.getLogger(__name__)
 _MAX_LIMIT = 100
 _GOAL_FK = "reminders_goal_owner_fkey"
 
@@ -71,7 +73,8 @@ class PostgresReminderRepository(ReminderRepository):
 
     def save_reminder(self, reminder: Reminder) -> Reminder:
         """Create or update under a row lock; see :meth:`ReminderRepository.save_reminder`."""
-        reminder_id = _parse_id(reminder.id)
+        reminder = replace(reminder, id=str(_parse_id(reminder.id)))
+        reminder_id = UUID(reminder.id)
         try:
             with user_transaction(self._sessions, self._user_id, self._role) as session:
                 return self._save(session, reminder, reminder_id)
@@ -134,7 +137,7 @@ class PostgresReminderRepository(ReminderRepository):
             rows = session.execute(
                 statement.order_by(REMINDERS.c.updated_at.desc(), REMINDERS.c.id.desc())
             ).all()
-        return [_from_row(row) for row in rows]
+        return _readable(rows)
 
     def delete_reminder(self, reminder_id: str) -> None:
         """Delete one reminder; ``NOT_FOUND`` when it is absent or someone else's."""
@@ -165,7 +168,21 @@ class PostgresReminderRepository(ReminderRepository):
                 .order_by(REMINDERS.c.next_due_at, REMINDERS.c.id)
                 .limit(limit)
             ).all()
-        return [_from_row(row) for row in rows]
+        return _readable(rows)
+
+
+def _readable(rows: Sequence[Row[tuple[object, ...]]]) -> list[Reminder]:
+    """Parse rows, skipping (and logging the id of) one whose stored cadence no longer parses.
+
+    One unreadable row must not hide or block the user's other reminders.
+    """
+    reminders: list[Reminder] = []
+    for row in rows:
+        try:
+            reminders.append(_from_row(row))
+        except ValidationFailedError:
+            _LOG.warning("Skipping reminder %s: stored cadence is unreadable.", row.id)
+    return reminders
 
 
 def _values(reminder: Reminder, version: datetime) -> dict[str, Any]:

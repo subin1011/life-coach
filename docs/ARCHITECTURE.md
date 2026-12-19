@@ -173,7 +173,7 @@ Reminders are content-free (D6): they hold a goal *id*, a channel and a short pl
   parsed strictly. `next_occurrence(cadence, after)` is pure and returns an aware UTC instant
   strictly after `after`.
 - **Timezone and DST.** Occurrences are wall-clock times in the cadence's own zone. A time inside a
-  spring-forward gap fires just after the gap; an ambiguous fall-back time fires once, at its first
+  spring-forward gap is shifted forward by the gap (02:30 becomes 03:30); an ambiguous fall-back time fires once, at its first
   occurrence. Intervals count local calendar days/weeks/months from `starts_on`, never elapsed
   hours. A user who moves timezone gets a new cadence via `change_cadence`, which reschedules.
   The tool layer (T32) defaults the zone from `users.timezone`.

@@ -267,3 +267,30 @@ def test_an_unrelated_integrity_error_is_not_reported_as_a_missing_goal(
         reminders.save_reminder(make())
     with pytest.raises(IntegrityError):
         reminders.save_reminder(make(goal_id="g"))
+
+
+def test_one_unreadable_cadence_does_not_hide_the_other_reminders(
+    sessions: sessionmaker[Session], caplog: pytest.LogCaptureFixture
+) -> None:
+    reminders = repo(sessions)
+    good = reminders.save_reminder(replace(make(), next_due_at=NOW))
+    bad = reminders.save_reminder(replace(make(), next_due_at=NOW))
+    with sessions.begin() as session:
+        session.execute(
+            text("UPDATE reminders SET cadence = '{\"v\": 2}' WHERE id = :id"), {"id": bad.id}
+        )
+    assert reminders.list_due(NOW) == [good]
+    assert reminders.list_reminders() == [good]
+    assert bad.id in caplog.text
+    with pytest.raises(ValidationFailedError):
+        reminders.get_reminder(bad.id)
+
+
+def test_a_non_canonical_id_is_stored_and_returned_canonically(
+    sessions: sessionmaker[Session],
+) -> None:
+    reminders = repo(sessions)
+    plain = uuid.uuid4()
+    saved = reminders.save_reminder(replace(make(), id=plain.hex))
+    assert saved.id == str(plain)
+    assert reminders.get_reminder(saved.id) == saved

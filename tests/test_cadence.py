@@ -288,7 +288,9 @@ def test_wrong_weekday_and_month_day_types_cannot_be_constructed() -> None:
         make(Frequency.MONTHLY, month_day=True)
 
 
-@pytest.mark.parametrize("name", ["localtime", "Factory", "posixrules"])
+@pytest.mark.parametrize(
+    "name", ["localtime", "Factory", "posixrules", "posix/Europe/London", "right/UTC"]
+)
 def test_host_dependent_timezone_names_are_rejected(name: str) -> None:
     with pytest.raises(ValidationFailedError):
         validate_timezone(name)

@@ -4,7 +4,7 @@ An occurrence is a wall-clock time in the cadence's own IANA timezone, so "9:00"
 person across daylight-saving changes. Everything is pure: time is passed in, never read.
 
 DST rules (both come from ``zoneinfo`` with ``fold=0``, asserted in the tests):
-- a wall time that does not exist (spring forward) fires at the first instant after the gap;
+- a wall time that does not exist (spring forward) is shifted forward by the gap (02:30 -> 03:30);
 - an ambiguous wall time (fall back) fires once, at its first occurrence.
 
 Interval anchoring is done on the intended local calendar date, never on the DST-shifted one:
@@ -20,8 +20,9 @@ from collections.abc import Iterator, Mapping
 from dataclasses import dataclass
 from datetime import date, datetime, time, timedelta, timezone
 from enum import Enum
+from functools import lru_cache
 from typing import Any
-from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError, available_timezones
 
 from lifecoach.errors import ValidationFailedError
 
@@ -30,8 +31,7 @@ MAX_INTERVAL = 52
 LAST_WEEKDAY = 6
 MAX_MONTH_DAY = 31
 _HHMM = re.compile(r"(?:[01]\d|2[0-3]):[0-5]\d", re.ASCII)
-# Files in the tz database that are not places (host-dependent or placeholders).
-_NOT_IANA = frozenset({"localtime", "Factory", "posixrules", "posix", "right"})
+_NOT_PLACES = frozenset({"localtime", "Factory"})  # listed by tzdata but host-dependent or fake
 _KEYS = frozenset(
     {"v", "frequency", "interval", "at", "timezone", "weekdays", "month_day", "starts_on"}
 )
@@ -45,10 +45,16 @@ class Frequency(str, Enum):
     MONTHLY = "monthly"
 
 
+@lru_cache(maxsize=1)
+def _known_zones() -> frozenset[str]:
+    """Real place names only: excludes host-dependent keys like ``localtime`` or ``posix/...``."""
+    return frozenset(available_timezones()) - _NOT_PLACES
+
+
 def load_timezone(name: str) -> ZoneInfo:
     """The IANA zone called ``name``, or :class:`ValidationFailedError` if it is unknown."""
     try:
-        if name in _NOT_IANA:
+        if name not in _known_zones():
             raise ValueError(name)
         return ZoneInfo(name)
     except (ZoneInfoNotFoundError, ValueError, OSError):
