@@ -88,7 +88,7 @@ def test_local_delete_erases_a_corrupt_store_too(tmp_path: Path) -> None:
     store = populate(tmp_path)
     (user_dir(tmp_path) / "goals.json").write_text("{not json", encoding="utf-8")
     report = store.delete_all_data()
-    assert (report.goals, report.check_ins, report.drafts) == (0, 0, 0)
+    assert (report.goals, report.check_ins, report.drafts) == (0, 2, 0)
     assert [p.name for p in user_dir(tmp_path).iterdir()] == [".lock"]
 
 
@@ -283,3 +283,35 @@ def test_cli_erase_needs_the_phrase(tmp_path: Path, capsys: pytest.CaptureFixtur
     assert cli.main(["erase", "--confirm", ERASE_CONFIRMATION], service) == 0
     assert "Erased 1 goal(s), 1 draft(s) and 2 check-in(s)." in capsys.readouterr().out
     assert LocalGoalStore(tmp_path, "alice").list_goals() == []
+
+
+def test_a_successful_erase_leaves_an_operator_log_line(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    populate(tmp_path)
+    with caplog.at_level("WARNING", logger="lifecoach.mcp.guardrails"):
+        call(
+            build(tmp_path, Guardrails(None, InMemoryAuditSink())),
+            principal(FULL),
+            "delete_my_data",
+            {"confirm": ERASE_CONFIRMATION},
+        )
+    assert [r.getMessage().split(" (")[0] for r in caplog.records] == ["erasure completed"]
+    assert "Half a thought" not in caplog.text
+
+
+def test_local_counts_survive_one_corrupt_file(tmp_path: Path) -> None:
+    store = populate(tmp_path)
+    (user_dir(tmp_path) / "checkins.json").write_text("nope", encoding="utf-8")
+    report = store.delete_all_data()
+    assert (report.goals, report.check_ins, report.drafts) == (1, 0, 1)
+
+
+def test_cli_export_to_an_unwritable_path_is_a_clean_error(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    code = cli.main(
+        ["export", "--out", str(tmp_path / "missing" / "x.json")], make_service(tmp_path)
+    )
+    assert code == 1
+    assert "Cannot write" in capsys.readouterr().out

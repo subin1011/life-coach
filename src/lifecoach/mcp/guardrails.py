@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import functools
 import inspect
+import logging
 import uuid
 from collections.abc import Awaitable, Callable
 from contextvars import Token
@@ -24,6 +25,7 @@ from lifecoach.errors import RateLimitedError, UnauthenticatedError
 from lifecoach.observability import request_id_var
 from lifecoach.ratelimit import RateLimiter
 
+_log = logging.getLogger(__name__)
 F = TypeVar("F", bound=Callable[..., Any])
 
 ERASES_CALLER_ATTRIBUTE = "__lifecoach_erases_caller__"
@@ -91,6 +93,9 @@ class Guardrails:
         if principal is not None and self.audit is not None and not repeat and not erased:
             event = AuditEvent(principal.user_id, tool, outcome_of(error), request_id)
             record_safely(self.audit, event)
+        if erased and principal is not None and error is None:
+            # The audit rows went with the user, so leave an operator trace (ids only, no content).
+            _log.warning("erasure completed (user=%s request_id=%s)", principal.user_id, request_id)
 
     def _wrap_sync(self, fn: F) -> F:
         @functools.wraps(fn)

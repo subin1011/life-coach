@@ -236,11 +236,15 @@ class LocalGoalStore(Repository):
         return report
 
     def _count_for_report(self) -> DeletionReport:
+        """Counts per file; a file that cannot be read counts as zero but is still deleted."""
         try:
             documents = self._documents()
+        except ValidationFailedError:
+            documents = []
+        try:
             check_ins = len(self._read_rows(CHECKINS_FILE))
         except ValidationFailedError:
-            return DeletionReport(goals=0, check_ins=0)
+            check_ins = 0
         drafts = sum(1 for d in documents if isinstance(d, DraftGoal))
         return DeletionReport(goals=len(documents) - drafts, check_ins=check_ins, drafts=drafts)
 

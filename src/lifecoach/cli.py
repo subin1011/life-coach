@@ -11,7 +11,7 @@ from pathlib import Path
 from lifecoach.config import data_dir
 from lifecoach.domains import DomainRegistry
 from lifecoach.dto import ProgressOut
-from lifecoach.errors import CoachError
+from lifecoach.errors import CoachError, ValidationFailedError
 from lifecoach.service import ERASE_CONFIRMATION, CoachService, GoalSpec
 from lifecoach.storage import LocalOwner, StoreKind, StoreRegistry
 
@@ -112,10 +112,14 @@ def _cmd_export(args: argparse.Namespace, service: CoachService) -> None:
         print(document)
         return
     # Owner-only from creation (and enforced again below for a file that already existed).
-    fd = os.open(args.out, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-    with os.fdopen(fd, "w", encoding="utf-8") as handle:
-        os.fchmod(handle.fileno(), 0o600)  # also tightens a file that already existed
-        handle.write(document + "\n")
+    flags = os.O_WRONLY | os.O_CREAT | os.O_TRUNC | getattr(os, "O_NOFOLLOW", 0)
+    try:
+        fd = os.open(args.out, flags, 0o600)
+        with os.fdopen(fd, "w", encoding="utf-8") as handle:
+            os.fchmod(handle.fileno(), 0o600)  # also tightens a file that already existed
+            handle.write(document + "\n")
+    except OSError as error:
+        raise ValidationFailedError([f"Cannot write {args.out}: {error.strerror}."]) from error
     print(f"Exported to {args.out}")
 
 

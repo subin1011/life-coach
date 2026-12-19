@@ -13,8 +13,9 @@ Every user can take all their data out and erase it, in either store.
   (it is reported, not guessed at); it can still be erased.
 - `--out` writes an owner-only (0600) file. The export has no paging: it is meant for one person's
   own dataset.
-- Not included yet: reminders (they live behind their own repository, T31; a follow-up should add
-  them to the export), audit rows (metadata only, no
+- Not included yet (erased by the cloud cascade, so a follow-up should add them): reminders (their
+  own repository, T31), cloud custom domains and the profile row (email, timezone). Also not
+  included: audit rows (metadata only, no
   content), idempotency records, custom domain files (they are yours already, under
   `LIFECOACH_DATA_DIR/domains`).
 
@@ -37,6 +38,11 @@ Every user can take all their data out and erase it, in either store.
 - Repeating an erase is safe and reports zero counts.
 
 ## Limits
+
+- The erase phrase stops accidents, not a model that was talked into it by text inside your data.
+  Grant `data:delete` only to clients you trust with it; hosts should confirm destructive tools
+  (the tool carries `destructiveHint`). A successful erase writes one server log line (user and
+  request id, no content) because its audit rows are erased with the user.
 
 - The sign-in account at your identity provider is not deleted; remove it there.
 - Database backups and snapshots of the hosting provider are outside the application; they age out
