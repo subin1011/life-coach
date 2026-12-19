@@ -20,6 +20,7 @@ from lifecoach.audit import AuditEvent, AuditSink, outcome_of, record_safely
 from lifecoach.auth.principal import Principal
 from lifecoach.auth.scopes import request_principal_or_current
 from lifecoach.errors import RateLimitedError, UnauthenticatedError
+from lifecoach.observability import request_id_var
 from lifecoach.ratelimit import RateLimiter
 
 F = TypeVar("F", bound=Callable[..., Any])
@@ -47,6 +48,7 @@ class Guardrails:
         except UnauthenticatedError:
             principal = None
         request_id = uuid.uuid4().hex
+        request_id_var.set(request_id)
         try:
             if principal is not None and self.limiter is not None:
                 self.limiter.hit(principal.user_id)

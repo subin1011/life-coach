@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from enum import Enum
 from functools import lru_cache
+from typing import Literal
 from urllib.parse import urlparse
 
 from pydantic import Field, field_validator, model_validator
@@ -45,6 +46,7 @@ class Settings(BaseSettings):
 
     env: Environment = Environment.LOCAL
     debug: bool = False
+    log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"] = "INFO"
     db_host: str = "127.0.0.1"
     db_port: int = 5432
     db_name: str = "lifecoach_local"
