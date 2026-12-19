@@ -13,6 +13,7 @@ from mcp.server.transport_security import TransportSecuritySettings
 from mcp.types import ToolAnnotations
 
 from lifecoach.auth.scopes import declared_scope, public_tool
+from lifecoach.format_service import FormatService
 from lifecoach.mcp.guardrails import Guardrails
 from lifecoach.mcp.guidance import COACHING_FLOW
 from lifecoach.reminder_service import ReminderService
@@ -89,6 +90,8 @@ def build_server(  # noqa: PLR0913 - one optional collaborator per concern
     service_factory: Callable[[], CoachService] | None = None,
     packs: PackRegistry | None = None,
     reminder_service_factory: Callable[[], ReminderService] | None = None,
+    formatter_factory: Callable[[], FormatService] | None = None,
+    coach_surfaces: bool = True,
 ) -> FastMCP:
     """Build a FastMCP server with the shared tool set.
 
@@ -110,6 +113,10 @@ def build_server(  # noqa: PLR0913 - one optional collaborator per concern
             the single-user local server may add a user directory (it is process-wide).
         reminder_service_factory: Builds the reminder service for the current principal. When
             given, the reminder tools are registered (cloud only; local reminders are T34).
+        formatter_factory: Builds the format service for the current principal; when given, the
+            formatter tools are registered (the separate formatter server, T23).
+        coach_surfaces: Register the coaching guide, skill packs and prompts. The formatter server
+            turns it off: those name coach tools it does not offer.
 
     Returns:
         A server whose streamable-HTTP app answers at ``/mcp`` (see ``MCP_PATH``).
@@ -140,10 +147,11 @@ def build_server(  # noqa: PLR0913 - one optional collaborator per concern
     from lifecoach.mcp.resources import register_guide, register_resources  # noqa: PLC0415
     from lifecoach.mcp.safety_tools import register_safety_tools  # noqa: PLC0415
 
-    register_guide(server)
-    register_packs(server, packs or PackRegistry())
-    register_safety_tools(server, guardrails)
-    register_prompts(server)
+    if coach_surfaces:
+        register_guide(server)
+        register_packs(server, packs or PackRegistry())
+        register_safety_tools(server, guardrails)
+        register_prompts(server)
     if service_factory is not None:
         from lifecoach.mcp.data_tools import register_data_tools  # noqa: PLC0415 (import cycle)
         from lifecoach.mcp.goal_tools import register_goal_tools  # noqa: PLC0415 (import cycle)
@@ -157,4 +165,8 @@ def build_server(  # noqa: PLR0913 - one optional collaborator per concern
         from lifecoach.mcp.reminder_tools import register_reminder_tools  # noqa: PLC0415
 
         register_reminder_tools(server, reminder_service_factory, guardrails)
+    if formatter_factory is not None:
+        from lifecoach.mcp.formatter_tools import register_formatter_tools  # noqa: PLC0415
+
+        register_formatter_tools(server, formatter_factory, guardrails)
     return server

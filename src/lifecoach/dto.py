@@ -214,6 +214,57 @@ class DeletionOut(_Out):
     drafts_deleted: int
 
 
+class GapOut(_Out):
+    """One thing a draft still needs: a stable code and the fixed question to ask the user."""
+
+    code: str
+    field: str
+    kind: str
+    question: str
+
+
+class AnswerOut(_Out):
+    """One answered draft field, with its value written as text (numbers and dates too)."""
+
+    field: str
+    value: UntrustedText
+
+
+class RejectionOut(_Out):
+    """An answer that was not applied: its field, a stable code and a fixed message."""
+
+    field: str
+    code: str
+    message: str
+
+
+class DraftOut(_Out):
+    """A draft goal being formatted: what is answered, what is still asked, the round budget."""
+
+    goal_id: str
+    answers: tuple[AnswerOut, ...]
+    notes: UntrustedText
+    ready: bool
+    gaps: tuple[GapOut, ...]
+    rounds_used: int
+    rounds_left: int
+    exhausted: bool
+
+
+class DraftListOut(_Out):
+    """Every unfinished draft, oldest first."""
+
+    drafts: tuple[DraftOut, ...]
+
+
+class FormatOut(_Out):
+    """Result of one round of answers: what was applied or rejected and the draft afterwards."""
+
+    applied: tuple[str, ...]
+    rejected: tuple[RejectionOut, ...]
+    draft: DraftOut
+
+
 class ErrorOut(_Out):
     """The one error shape: a stable code, a human message and optional details."""
 
@@ -241,6 +292,12 @@ OUTPUT_MODELS: tuple[type[_Out], ...] = (
     DomainOut,
     DataExportOut,
     DeletionOut,
+    GapOut,
+    AnswerOut,
+    RejectionOut,
+    DraftOut,
+    DraftListOut,
+    FormatOut,
     ErrorOut,
 )
 

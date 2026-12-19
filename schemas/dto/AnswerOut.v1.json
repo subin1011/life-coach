@@ -1,0 +1,22 @@
+{
+  "additionalProperties": false,
+  "description": "One answered draft field, with its value written as text (numbers and dates too).",
+  "properties": {
+    "field": {
+      "title": "Field",
+      "type": "string"
+    },
+    "value": {
+      "title": "Value",
+      "type": "string",
+      "x-untrusted-text": true
+    }
+  },
+  "required": [
+    "field",
+    "value"
+  ],
+  "title": "AnswerOut",
+  "type": "object",
+  "$id": "urn:lifecoach:schema:dto:AnswerOut:v1"
+}

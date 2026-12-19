@@ -1,0 +1,26 @@
+{
+  "additionalProperties": false,
+  "description": "An answer that was not applied: its field, a stable code and a fixed message.",
+  "properties": {
+    "field": {
+      "title": "Field",
+      "type": "string"
+    },
+    "code": {
+      "title": "Code",
+      "type": "string"
+    },
+    "message": {
+      "title": "Message",
+      "type": "string"
+    }
+  },
+  "required": [
+    "field",
+    "code",
+    "message"
+  ],
+  "title": "RejectionOut",
+  "type": "object",
+  "$id": "urn:lifecoach:schema:dto:RejectionOut:v1"
+}
