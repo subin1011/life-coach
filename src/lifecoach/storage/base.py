@@ -77,7 +77,8 @@ class GoalQuery:
     def matches(self, goal: Goal) -> bool:
         """Whether ``goal`` passes the filters (the keyset position is applied separately)."""
         return (
-            (self.include_archived or goal.state is not GoalState.ARCHIVED)
+            goal.state is not GoalState.DRAFT
+            and (self.include_archived or goal.state is not GoalState.ARCHIVED)
             and self.status in (None, goal.status)
             and self.domain in (None, goal.domain)
         )
@@ -148,6 +149,10 @@ class Repository(ABC):
     @abstractmethod
     def get_goal(self, goal_id: str) -> Goal | None:
         """One goal by id, or ``None`` when it does not exist for this user."""
+
+    def is_draft(self, goal_id: str) -> bool:
+        """Whether ``goal_id`` is a draft that ``get_goal`` hides (only the local store has any)."""
+        return False
 
     @abstractmethod
     def query_goals(self, query: GoalQuery) -> GoalPage:

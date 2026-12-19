@@ -148,8 +148,17 @@ class CoachService:
         )
 
     def get_goal(self, goal_id: str) -> GoalOut:
-        """One goal. Raises :class:`NotFoundError` when it does not exist."""
-        return goal_out(self._find(goal_id))
+        """One goal.
+
+        Raises :class:`NotFoundError` when it does not exist and
+        :class:`GoalNotFormattedError` for a draft.
+        """
+        goal = self._find(goal_id)
+        if goal.state is GoalState.DRAFT:
+            raise GoalNotFormattedError(
+                f"Goal '{goal_id}' is draft, not formatted; format it first."
+            )
+        return goal_out(goal)
 
     def list_goals(  # noqa: PLR0913 (each argument is one tool input)
         self,
@@ -217,6 +226,7 @@ class CoachService:
         goal = self._find(goal_id)
         if goal.state is GoalState.ARCHIVED:
             return goal_out(goal)
+        _ensure_open(goal)
         _ensure_current(goal, expected)
         return goal_out(self._repo.save_goal(replace(goal, state=GoalState.ARCHIVED)))
 
@@ -264,7 +274,7 @@ class CoachService:
         return [
             self._report(g)
             for g in self._repo.list_goals()
-            if g.status is GoalStatus.ACTIVE and g.state is not GoalState.ARCHIVED
+            if g.status is GoalStatus.ACTIVE and g.state is GoalState.FORMATTED
         ]
 
     def weekly_review(self, domain: str | None = None) -> ReviewOut:
@@ -279,7 +289,7 @@ class CoachService:
         counted = {
             g.id
             for g in self._repo.list_goals()
-            if g.state is not GoalState.ARCHIVED and domain in (None, g.domain)
+            if g.state is GoalState.FORMATTED and domain in (None, g.domain)
         }
         dates = [c.on for c in self._repo.list_check_ins() if c.goal_id in counted]
         if domain:
@@ -411,6 +421,10 @@ def _with_status(goal: Goal, status: GoalStatus) -> Goal:
 def _get(repo: Repository, goal_id: str) -> Goal:
     goal = repo.get_goal(goal_id)
     if goal is None:
+        if repo.is_draft(goal_id):
+            raise GoalNotFormattedError(
+                f"Goal '{goal_id}' is draft, not formatted; format it first."
+            )
         raise NotFoundError(f"No goal with id '{goal_id}'")
     return goal
 
