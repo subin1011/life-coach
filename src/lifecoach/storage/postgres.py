@@ -31,6 +31,7 @@ from sqlalchemy import (
     Table,
     Text,
     Uuid,
+    delete,
     func,
     insert,
     select,
@@ -45,6 +46,8 @@ from lifecoach.errors import ConflictError, NotFoundError, ValidationFailedError
 from lifecoach.models import CheckIn, Goal, GoalSource, GoalState, GoalStatus
 from lifecoach.storage.base import (
     Attempt,
+    DataExport,
+    DeletionReport,
     GoalPage,
     GoalQuery,
     IdempotentOperation,
@@ -270,6 +273,37 @@ class PostgresRepository(Repository):
             rows = session.execute(statement.order_by(order).limit(query.limit + 1)).all()
         return page_of([_goal_from_row(row) for row in rows], query.limit)
 
+    def export_data(self) -> DataExport:
+        """Goals and check-ins read in one transaction, so the two are mutually consistent."""
+        with self._transaction() as session:
+            goals = session.execute(
+                select(GOALS).where(GOALS.c.user_id == self._user_id).order_by(GOALS.c.id)
+            ).all()
+            check_ins = session.execute(
+                select(CHECK_INS)
+                .where(CHECK_INS.c.user_id == self._user_id)
+                .order_by(CHECK_INS.c.on_date, CHECK_INS.c.id)
+            ).all()
+        return DataExport(
+            goals=tuple(_goal_from_row(row) for row in goals),
+            check_ins=tuple(_check_in_from_row(row) for row in check_ins),
+        )
+
+    def delete_all_data(self) -> DeletionReport:
+        """Delete the user row; foreign keys cascade to every table that holds their data.
+
+        Runs as ``lifecoach_app``: the ``users_self`` policy and the DELETE grant allow exactly
+        this row, and the cascade (which bypasses Row Level Security by design) also clears
+        ``audit_log`` and ``idempotency_keys``, which the app role cannot delete directly. The
+        counts are read first, in the same transaction. The next sign-in provisions a new, empty
+        user for the same identity-provider subject.
+        """
+        with self._transaction() as session:
+            goals = _count(session, GOALS, self._user_id)
+            check_ins = _count(session, CHECK_INS, self._user_id)
+            session.execute(delete(USERS).where(USERS.c.id == self._user_id))
+        return DeletionReport(goals=goals, check_ins=check_ins)
+
     def run_idempotent(
         self,
         tool: str,
@@ -356,16 +390,7 @@ class PostgresRepository(Repository):
             query = query.where(CHECK_INS.c.goal_id == goal_id)
         with self._transaction() as session:
             rows = session.execute(query.order_by(CHECK_INS.c.on_date, CHECK_INS.c.id)).all()
-        return [
-            CheckIn(
-                goal_id=row.goal_id,
-                on=row.on_date,
-                value=row.value,
-                note=row.note,
-                idempotency_key=row.idempotency_key,
-            )
-            for row in rows
-        ]
+        return [_check_in_from_row(row) for row in rows]
 
     @contextmanager
     def _transaction(self) -> Iterator[Session]:
@@ -411,6 +436,22 @@ def _goal_values(goal: Goal, version: datetime) -> dict[str, object]:
         "origin_id": goal.origin_id,
         "updated_at": version,
     }
+
+
+def _check_in_from_row(row: Row[tuple[object, ...]]) -> CheckIn:
+    return CheckIn(
+        goal_id=row.goal_id,
+        on=row.on_date,
+        value=row.value,
+        note=row.note,
+        idempotency_key=row.idempotency_key,
+    )
+
+
+def _count(session: Session, table: Table, user_id: UUID) -> int:
+    return session.execute(
+        select(func.count()).select_from(table).where(table.c.user_id == user_id)
+    ).scalar_one()
 
 
 def _goal_from_row(row: Row[tuple[object, ...]]) -> Goal:

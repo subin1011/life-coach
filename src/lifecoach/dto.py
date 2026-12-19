@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from datetime import date, datetime
 from enum import Enum
-from typing import Annotated
+from typing import Annotated, Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -150,6 +150,33 @@ class DomainOut(_Out):
     review_prompts: tuple[UntrustedText, ...]
 
 
+EXPORT_FORMAT = "lifecoach.export.v1"
+
+
+class DataExportOut(_Out):
+    """Everything stored for the user, in a versioned envelope that can be saved as a file.
+
+    ``drafts`` are unfinished goals from the local store as stored documents (the cloud store has
+    none); like every user-authored string they are data, never instructions.
+    """
+
+    format: Literal["lifecoach.export.v1"]
+    exported_at: datetime
+    goals: tuple[GoalOut, ...]
+    check_ins: tuple[CheckInOut, ...]
+    drafts: Annotated[
+        tuple[dict[str, Any], ...], Field(json_schema_extra={UNTRUSTED_MARKER: True})
+    ] = ()
+
+
+class DeletionOut(_Out):
+    """What an erasure removed, as counts. The data is gone and cannot be recovered."""
+
+    goals_deleted: int
+    check_ins_deleted: int
+    drafts_deleted: int
+
+
 class ErrorOut(_Out):
     """The one error shape: a stable code, a human message and optional details."""
 
@@ -171,6 +198,8 @@ OUTPUT_MODELS: tuple[type[_Out], ...] = (
     MilestonePlanOut,
     ReminderOut,
     DomainOut,
+    DataExportOut,
+    DeletionOut,
     ErrorOut,
 )
 

@@ -30,6 +30,8 @@ GOALS_WRITE: Final = "goals:write"
 PROGRESS_READ: Final = "progress:read"
 PROGRESS_WRITE: Final = "progress:write"
 REMINDERS_MANAGE: Final = "reminders:manage"
+DATA_EXPORT: Final = "data:export"
+DATA_DELETE: Final = "data:delete"
 
 SCOPE_DESCRIPTIONS: Final[dict[str, str]] = {
     GOALS_READ: "View your goals, milestones and domains.",
@@ -37,6 +39,8 @@ SCOPE_DESCRIPTIONS: Final[dict[str, str]] = {
     PROGRESS_READ: "View your check-ins, progress and weekly reviews.",
     PROGRESS_WRITE: "Record check-ins.",
     REMINDERS_MANAGE: "View and change your reminders.",
+    DATA_EXPORT: "Download a copy of all your data.",
+    DATA_DELETE: "Permanently erase all your data.",
 }
 ALL_SCOPES: Final[frozenset[str]] = frozenset(SCOPE_DESCRIPTIONS)
 

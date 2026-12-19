@@ -114,6 +114,28 @@ class Attempt:
 IdempotentOperation = Callable[["Repository", Attempt], dict[str, Any]]
 
 
+@dataclass(frozen=True)
+class DataExport:
+    """Everything a store holds for one user, as one consistent snapshot.
+
+    ``goals`` includes archived goals. ``drafts`` are the file store's unfinished goals as stored
+    documents (they hold user text but are not yet valid goals); the cloud store has none.
+    """
+
+    goals: tuple[Goal, ...]
+    check_ins: tuple[CheckIn, ...]
+    drafts: tuple[dict[str, Any], ...] = ()
+
+
+@dataclass(frozen=True)
+class DeletionReport:
+    """What :meth:`Repository.delete_all_data` removed (counts only, never content)."""
+
+    goals: int
+    check_ins: int
+    drafts: int = 0
+
+
 class Repository(ABC):
     """Persistence port, scoped to one user.
 
@@ -161,6 +183,18 @@ class Repository(ABC):
         Filters are applied by the store, not after loading everything. Ids sort by creation time
         for ULIDs, so a goal created between two page requests appears on a later page only when
         its id sorts after the cursor; legacy ids that sort before it are not revisited.
+        """
+
+    @abstractmethod
+    def export_data(self) -> DataExport:
+        """All of the user's data (archived goals and check-ins included) in one snapshot."""
+
+    @abstractmethod
+    def delete_all_data(self) -> DeletionReport:
+        """Permanently erase everything the store holds for this user, backups included.
+
+        Irreversible. Other users' data is never touched. Safe to repeat: erasing an empty store
+        reports zero counts. Returns what was removed, as counts.
         """
 
     @abstractmethod

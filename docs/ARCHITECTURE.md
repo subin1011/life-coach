@@ -116,6 +116,8 @@ PostgreSQL both run it unchanged.
   first token on that write (so a `None`-token create over such a row cannot be told apart).
 - A user must already have a `users` row (provisioned by auth, T09/T10) before writing cloud data.
 
+Data export and erasure (T51) are described in [DATA_PORTABILITY.md](DATA_PORTABILITY.md).
+
 ## Lookups, paging and idempotency (T18)
 
 - **Single goal.** `Repository.get_goal(goal_id)` is a primary-key plus owner lookup in PostgreSQL

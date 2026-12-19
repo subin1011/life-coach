@@ -21,7 +21,14 @@ from lifecoach.storage import (
     local_factory,
     verified_once,
 )
-from lifecoach.storage.base import Attempt, GoalPage, GoalQuery, page_of
+from lifecoach.storage.base import (
+    Attempt,
+    DataExport,
+    DeletionReport,
+    GoalPage,
+    GoalQuery,
+    page_of,
+)
 
 TODAY = date(2026, 1, 15)
 
@@ -48,6 +55,15 @@ class FakeRepository(Repository):
 
     def run_idempotent(self, tool, key, fingerprint, operation, ref=None):
         return operation(self, Attempt(ref))
+
+    def export_data(self):
+        return DataExport(tuple(self.goals.values()), tuple(self.check_ins))
+
+    def delete_all_data(self):
+        report = DeletionReport(len(self.goals), len(self.check_ins))
+        self.goals.clear()
+        self.check_ins.clear()
+        return report
 
     def add_check_in(self, check_in: CheckIn) -> None:
         self.check_ins.append(check_in)
