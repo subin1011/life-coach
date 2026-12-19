@@ -140,6 +140,43 @@ class ReminderOut(_Out):
     due_on: date
 
 
+class ReminderItemOut(_Out):
+    """A scheduled reminder (pull channel). Content-free apart from the user's own message."""
+
+    id: str
+    goal_id: str | None
+    message: UntrustedText
+    enabled: bool
+    cadence: str
+    timezone: str
+    next_due_at: datetime | None
+    snooze_until: datetime | None
+    last_sent_at: datetime | None
+    updated_at: datetime | None
+
+
+class ReminderListOut(_Out):
+    """All of the user's reminders (at most the per-user cap), newest first."""
+
+    items: tuple[ReminderItemOut, ...]
+
+
+class NudgeOut(_Out):
+    """One due reminder, claimed by this call so it is shown once."""
+
+    reminder_id: str
+    goal_id: str | None
+    message: UntrustedText
+    was_due_at: datetime
+    next_due_at: datetime | None
+
+
+class NudgeListOut(_Out):
+    """Due reminders claimed by this call; empty when nothing is due."""
+
+    items: tuple[NudgeOut, ...]
+
+
 class DomainOut(_Out):
     """A configured life domain."""
 
@@ -197,6 +234,10 @@ OUTPUT_MODELS: tuple[type[_Out], ...] = (
     SmartCheckOut,
     MilestonePlanOut,
     ReminderOut,
+    ReminderItemOut,
+    ReminderListOut,
+    NudgeOut,
+    NudgeListOut,
     DomainOut,
     DataExportOut,
     DeletionOut,

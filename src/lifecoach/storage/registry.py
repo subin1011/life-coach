@@ -13,7 +13,7 @@ from dataclasses import dataclass
 from enum import Enum
 from pathlib import Path
 from threading import Lock
-from typing import Protocol
+from typing import Protocol, TypeVar
 
 from lifecoach.errors import StoreNotConfiguredError
 from lifecoach.storage.base import Repository, validate_user_id
@@ -48,6 +48,7 @@ class LocalOwner:
 
 
 RepositoryFactory = Callable[[StoreOwner], Repository]
+_R = TypeVar("_R")
 
 
 def local_factory(root: Path) -> RepositoryFactory:
@@ -59,7 +60,9 @@ def local_factory(root: Path) -> RepositoryFactory:
     return build
 
 
-def verified_once(factory: RepositoryFactory, verify: Callable[[], None]) -> RepositoryFactory:
+def verified_once(
+    factory: Callable[[StoreOwner], _R], verify: Callable[[], None]
+) -> Callable[[StoreOwner], _R]:
     """Wrap ``factory`` so ``verify`` must pass before the first repository is handed out.
 
     Fails closed and lazily: nothing is checked at construction (no connection at import or
@@ -69,7 +72,7 @@ def verified_once(factory: RepositoryFactory, verify: Callable[[], None]) -> Rep
     lock = Lock()
     verified = False
 
-    def build(owner: StoreOwner) -> Repository:
+    def build(owner: StoreOwner) -> _R:
         nonlocal verified
         with lock:
             if not verified:
@@ -95,6 +98,10 @@ class StoreRegistry:
     def register(self, kind: StoreKind, factory: RepositoryFactory) -> None:
         """Configure (or replace) the factory for ``kind``."""
         self._factories[kind] = factory
+
+    def configured(self) -> frozenset[StoreKind]:
+        """The store kinds that have a factory."""
+        return frozenset(self._factories)
 
     def get(self, kind: StoreKind, owner: StoreOwner) -> Repository:
         """Repository for ``kind`` scoped to ``owner``.

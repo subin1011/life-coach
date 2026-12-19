@@ -10,7 +10,8 @@
         "RATE_LIMITED",
         "CONFLICT",
         "UNAUTHENTICATED",
-        "STORE_NOT_CONFIGURED"
+        "STORE_NOT_CONFIGURED",
+        "SOURCE_REQUIRED"
       ],
       "title": "ErrorCode",
       "type": "string"

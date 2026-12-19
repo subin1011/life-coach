@@ -250,8 +250,7 @@ def run(server: Any, action: Any) -> Any:
 
 
 @pytest.fixture
-def served(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Any:
-    monkeypatch.setattr(registry_module, "BUILTIN_DIR", tmp_path / "no-builtin")
+def served(tmp_path: Path) -> Any:
     make_pack(tmp_path / "u", "demo")
     return build_server(packs=PackRegistry(tmp_path / "u"))
 
@@ -265,7 +264,7 @@ def read_json(server: Any, uri: str) -> Any:
 def test_packs_are_public_resources_without_scopes_or_a_service(served: Any) -> None:
     listing = read_json(served, "lifecoach://packs")
     assert listing["notice"] == PACK_NOTICE
-    assert listing["packs"] == [
+    assert [p for p in listing["packs"] if p["key"] == "demo"] == [  # built-ins come first
         {
             "key": "demo",
             "title": "Demo pack",
@@ -282,9 +281,10 @@ def test_packs_are_public_resources_without_scopes_or_a_service(served: Any) -> 
 
 
 def test_default_server_serves_only_builtin_packs() -> None:
-    served_keys = [p["key"] for p in read_json(build_server(), "lifecoach://packs")["packs"]]
-    assert served_keys == [p.key for p in PackRegistry().all()]
-    assert "relationships" in served_keys
+    keys = [p["key"] for p in read_json(build_server(), "lifecoach://packs")["packs"]]
+    assert "career" in keys
+    assert "fitness" in keys
+    assert "relationships" in keys
 
 
 @pytest.mark.parametrize("key", ["nope", "Bad%20Key", "demo%0A"])

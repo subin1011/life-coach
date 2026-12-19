@@ -20,11 +20,12 @@ from lifecoach.db import get_session, make_engine, make_session_factory
 from lifecoach.domains import DomainRegistry
 from lifecoach.mcp.goal_tools import ServiceFactory, service_factory_for
 from lifecoach.mcp.guardrails import Guardrails
+from lifecoach.mcp.reminder_tools import reminder_service_factory_for
 from lifecoach.mcp.server import HttpAuth, build_server, unprotected_surfaces
 from lifecoach.observability import configure_logging
 from lifecoach.ratelimit import SlidingWindowRateLimiter
 from lifecoach.settings import Settings, get_settings
-from lifecoach.storage import StoreKind, StoreRegistry, cloud_factory
+from lifecoach.storage import StoreKind, StoreRegistry, cloud_factory, cloud_reminder_factory
 from lifecoach.storage.postgres import PostgresAuditSink, PostgresUserDirectory
 
 PROTECTED_RESOURCE_PATH = "/.well-known/oauth-protected-resource"
@@ -63,6 +64,9 @@ def create_app(
         service_factory=_cloud_service_factory(sessions()) if auth else None,
         allowed_hosts=active.mcp_allowed_hosts,
         allowed_origins=active.mcp_allowed_origins,
+        reminder_service_factory=(
+            reminder_service_factory_for(cloud_reminder_factory(sessions())) if auth else None
+        ),
         auth=auth,
         guardrails=Guardrails(
             SlidingWindowRateLimiter(active.rate_limit_calls, active.rate_limit_window_seconds),
