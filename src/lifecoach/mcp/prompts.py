@@ -29,8 +29,8 @@ def _quoted(label: str, value: str) -> str:
     return f"{label}: {json.dumps(value)} {_DATA_NOTE}"
 
 
-def _focus(label: str, value: str | None) -> str:
-    return _quoted(label, value) if value else f"No {label} given; cover all of them."
+def _focus(label: str, value: str | None, otherwise: str) -> str:
+    return otherwise if value is None else _quoted(label, value)
 
 
 @public_tool
@@ -38,7 +38,7 @@ def set_goal(domain: str | None = None) -> str:
     """Coach a goal into SMART form, save it and plan its milestones."""
     return (
         "Help me set a goal.\n"
-        f"{_focus('Life domain', domain)}\n"
+        f"{_focus('Life domain', domain, 'Ask me which life domain this goal belongs to.')}\n"
         "Ask about my situation and why this matters, one or two questions at a time. Then draft "
         "the goal, run check_smart and fix what it reports with me, save it with create_goal, and "
         "propose milestones with plan_milestones."
@@ -61,7 +61,7 @@ def weekly_review(domain: str | None = None) -> str:
     """Run the weekly review: what moved, what is stuck, what to do next."""
     return (
         "Run my weekly review.\n"
-        f"{_focus('Life domain', domain)}\n"
+        f"{_focus('Life domain', domain, 'Review all my life domains.')}\n"
         "Call weekly_review, say what moved and what stalled, then ask me the returned review "
         "prompts one at a time. Finish with one to three concrete actions for next week."
     )
@@ -90,5 +90,5 @@ def register_prompts(server: FastMCP) -> None:
 
 
 def prompt_functions(server: FastMCP) -> list[Any]:
-    """The registered prompt functions (for structural authorization checks)."""
+    """The registered prompt functions (for structural authorization checks; mcp 1.30 internals)."""
     return [p.fn for p in server._prompt_manager.list_prompts()]  # noqa: SLF001

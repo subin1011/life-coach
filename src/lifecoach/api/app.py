@@ -94,7 +94,9 @@ def create_app(
     # Routes registered above take precedence.
     unprotected = unprotected_surfaces(mcp_server)
     if unprotected:
-        raise AuthNotConfiguredError(f"Tools declare no scope: {', '.join(unprotected)}.")
+        raise AuthNotConfiguredError(
+            f"MCP tools, resources or prompts declare no authorization: {', '.join(unprotected)}."
+        )
     app.mount("/", mcp_server.streamable_http_app())
     return app
 

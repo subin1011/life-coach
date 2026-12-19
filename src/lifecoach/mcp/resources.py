@@ -9,6 +9,7 @@ wraps that message, so clients locate the JSON inside it.
 from __future__ import annotations
 
 import functools
+import logging
 from collections.abc import Callable
 from typing import Any, TypeVar
 
@@ -24,6 +25,7 @@ from lifecoach.mcp.goal_tools import ServiceFactory
 from lifecoach.mcp.guardrails import Guardrails
 from lifecoach.mcp.guidance import SMART_GUIDE
 
+_log = logging.getLogger(__name__)
 JSON = "application/json"
 MARKDOWN = "text/markdown"
 _DOMAINS = TypeAdapter(list[DomainOut])
@@ -39,13 +41,20 @@ def report_resource_errors(fn: F) -> F:
             return fn(*args, **kwargs)
         except CoachError as error:
             raise ValueError(error_out(error).model_dump_json()) from error
+        except Exception as error:  # noqa: BLE001 (never leak driver or SQL details to a client)
+            _log.exception("Unexpected failure reading resource %s", fn.__name__)
+            raise ValueError("Internal error; the failure was logged on the server.") from error
 
     return wrapper  # type: ignore[return-value]
 
 
 def _guarded(fn: F, guardrails: Guardrails | None) -> F:
-    """``fn`` with the server's rate limit and audit applied (name and signature kept)."""
-    return (guardrails or Guardrails()).wrap(fn)
+    """``fn`` limited and audited, with every failure (scope, rate limit, use-case) as ``ErrorOut``.
+
+    ``report_resource_errors`` is outermost so authorization and rate-limit refusals carry their
+    stable code too. Name and signature are kept, which the SDK needs for URI template parameters.
+    """
+    return report_resource_errors((guardrails or Guardrails()).wrap(fn))
 
 
 def _require_declared(fn: Callable[..., Any]) -> None:
@@ -61,6 +70,7 @@ def register_guide(server: FastMCP) -> None:
         """How to shape a goal into SMART form and break it into milestones."""
         return SMART_GUIDE
 
+    # Static public text: neither rate-limited nor audited, like the prompts.
     _require_declared(smart_guide)
     server.add_resource(
         FunctionResource.from_function(
@@ -80,25 +90,21 @@ def register_resources(
     """Register the user-data resources and templates on ``server``."""
 
     @_requires_scope(GOALS_READ)
-    @report_resource_errors
     def domains() -> str:
         """The configured life domains, with their metrics and review prompts."""
         return _DOMAINS.dump_json(service_factory().domains()).decode()
 
     @_requires_scope(GOALS_READ)
-    @report_resource_errors
     def goals() -> str:
         """The user's active and paused goals, oldest first (archived goals are left out)."""
         return service_factory().list_goals().model_dump_json()
 
     @_requires_scope(GOALS_READ)
-    @report_resource_errors
     def goal(goal_id: str) -> str:
         """One goal by id."""
         return service_factory().get_goal(goal_id).model_dump_json()
 
     @_requires_scope(PROGRESS_READ)
-    @report_resource_errors
     def progress(goal_id: str) -> str:
         """Where one goal stands today: latest value, percent complete, pace, next milestone."""
         return service_factory().progress(goal_id).model_dump_json()
@@ -125,7 +131,7 @@ def register_resources(
     ]
     for tfn, turi, ttitle in templates:
         _require_declared(tfn)
-        server._resource_manager.add_template(  # noqa: SLF001 (public API lacks guarded templates)
+        server._resource_manager.add_template(  # noqa: SLF001 (mcp 1.30: no public template API)
             _guarded(tfn, guardrails),
             uri_template=turi,
             name=tfn.__name__,

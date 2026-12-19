@@ -18,12 +18,15 @@ from lifecoach.audit import AuditEvent
 from lifecoach.auth import AuthMethod, Principal, principal_scope
 from lifecoach.domains import DomainRegistry
 from lifecoach.mcp import build_server
+from lifecoach.mcp import prompts as prompts_module
 from lifecoach.mcp.goal_tools import service_factory_for
 from lifecoach.mcp.guardrails import Guardrails
 from lifecoach.mcp.guidance import COACHING_FLOW
 from lifecoach.mcp.prompts import MAX_ARGUMENT_CHARS, register_prompts
 from lifecoach.mcp.resources import _require_declared
 from lifecoach.mcp.server import unprotected_surfaces
+from lifecoach.ratelimit import SlidingWindowRateLimiter
+from lifecoach.service import CoachService
 from lifecoach.storage import StoreKind, StoreRegistry
 
 TOOLS_IN_FLOW = (
@@ -231,19 +234,14 @@ def test_every_surface_declares_authorization(server: FastMCP) -> None:
     assert unprotected_surfaces(server) == ["stray"]
 
 
-def test_register_prompts_refuses_a_non_public_prompt() -> None:
-    from lifecoach.mcp import prompts  # noqa: PLC0415
+def test_register_prompts_refuses_a_non_public_prompt(monkeypatch: pytest.MonkeyPatch) -> None:
 
     def stray() -> str:
         return ""
 
-    original = prompts.PROMPTS
-    prompts.PROMPTS = (stray,)
-    try:
-        with pytest.raises(ValueError, match="public_tool"):
-            register_prompts(FastMCP("x"))
-    finally:
-        prompts.PROMPTS = original
+    monkeypatch.setattr(prompts_module, "PROMPTS", (stray,))
+    with pytest.raises(ValueError, match="public_tool"):
+        register_prompts(FastMCP("x"))
 
 
 @pytest.mark.parametrize(
@@ -282,3 +280,39 @@ def test_prompt_arguments_are_quoted_and_capped(server: FastMCP) -> None:
 def test_resources_read_with_the_process_principal(server: FastMCP) -> None:
     # No bearer token (stdio path): the process principal is used.
     assert read_json(server, FULL, "lifecoach://goals") == {"items": []}
+
+
+def error_code(message: str) -> str:
+    return json.loads(message[message.index("{") : message.rindex("}") + 1])["code"]  # type: ignore[no-any-return]
+
+
+def test_authorization_failures_carry_their_stable_code(server: FastMCP) -> None:
+    message = failure(
+        server, principal("goals:write"), lambda c: c.read_resource(AnyUrl("lifecoach://goals"))
+    )
+    assert error_code(message) == "FORBIDDEN"
+
+
+def test_resource_reads_are_rate_limited(tmp_path: Path) -> None:
+    limited = build_server(
+        service_factory=service_factory_for(
+            StoreRegistry.for_local(tmp_path), StoreKind.LOCAL, DomainRegistry()
+        ),
+        guardrails=Guardrails(limiter=SlidingWindowRateLimiter(1, 60, lambda: 0.0)),
+    )
+    uri = AnyUrl("lifecoach://goals")
+    read(limited, FULL, "lifecoach://goals")
+    message = failure(limited, FULL, lambda c: c.read_resource(uri))
+    assert error_code(message) == "RATE_LIMITED"
+
+
+def test_unexpected_failures_do_not_leak_details(
+    server: FastMCP, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def boom(self: Any) -> Any:
+        raise RuntimeError("password=hunter2")
+
+    monkeypatch.setattr(CoachService, "list_goals", boom)
+    message = failure(server, FULL, lambda c: c.read_resource(AnyUrl("lifecoach://goals")))
+    assert "hunter2" not in message
+    assert "Internal error" in message
