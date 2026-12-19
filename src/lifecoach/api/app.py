@@ -21,6 +21,7 @@ from lifecoach.domains import DomainRegistry
 from lifecoach.mcp.goal_tools import ServiceFactory, service_factory_for
 from lifecoach.mcp.guardrails import Guardrails
 from lifecoach.mcp.server import HttpAuth, build_server, unprotected_surfaces
+from lifecoach.observability import configure_logging
 from lifecoach.ratelimit import SlidingWindowRateLimiter
 from lifecoach.settings import Settings, get_settings
 from lifecoach.storage import StoreKind, StoreRegistry, cloud_factory
@@ -47,6 +48,7 @@ def create_app(
     :class:`AuthNotConfiguredError` instead of starting an open endpoint.
     """
     active = settings or get_settings()
+    configure_logging(active.log_level)
 
     @cache
     def sessions() -> sessionmaker[Session]:

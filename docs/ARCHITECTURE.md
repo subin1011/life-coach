@@ -159,3 +159,12 @@ PostgreSQL both run it unchanged.
   version it just read (after not found, archived and draft checks, before SMART validation) and
   raises `CONFLICT` without writing. `save_goal` still enforces the version atomically. Archiving
   an already archived goal stays idempotent and ignores the value.
+
+## Observability and log redaction (T53)
+
+`lifecoach/observability.py` configures one JSON-per-line handler on stderr (`LIFECOACH_LOG_LEVEL`).
+Code never logs tool arguments or goal content; as a safety net a `RedactingFilter` on the handler
+masks JWTs, bearer/basic credentials, URL passwords, e-mail addresses and the values of sensitive
+keys (token, password, secret, note, content, title...) in the message, `%` arguments, tracebacks
+and stack text. Each tool call binds the same request id used by its audit event, so a log line can
+be joined to its audit row. Metrics and tracing are out of scope.

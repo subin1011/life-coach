@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from enum import Enum
 from functools import lru_cache
+from typing import Literal
 from urllib.parse import urlparse
 
 from pydantic import Field, field_validator, model_validator
@@ -45,6 +46,7 @@ class Settings(BaseSettings):
 
     env: Environment = Environment.LOCAL
     debug: bool = False
+    log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"] = "INFO"
     db_host: str = "127.0.0.1"
     db_port: int = 5432
     db_name: str = "lifecoach_local"
@@ -75,6 +77,11 @@ class Settings(BaseSettings):
     # Per-user tool-call budget for the remote endpoint (sliding window, in-process).
     rate_limit_calls: int = Field(default=60, ge=1, le=100000)
     rate_limit_window_seconds: int = Field(default=60, ge=1, le=86400)
+
+    @field_validator("log_level", mode="before")
+    @classmethod
+    def _log_level_any_case(cls, value: object) -> object:
+        return value.strip().upper() if isinstance(value, str) else value
 
     @field_validator("local_user_id")
     @classmethod
