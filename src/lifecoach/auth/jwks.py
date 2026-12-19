@@ -71,10 +71,15 @@ class JwksCache:
         self._loaded_at = 0.0
 
     def key_for(self, kid: str) -> Any:
-        """The key for ``kid``, refreshing an expired set or (rate limited) an unknown kid."""
+        """The key for ``kid``; reloads an expired set or one missing ``kid``, rate limited.
+
+        Every network attempt, successful or not, starts the cooldown, so an identity-provider
+        outage or a client sending random key ids cannot cause a fetch per request.
+        """
         with self._lock:
             now = self._clock()
-            if self._keys is None or now - self._loaded_at >= self._ttl:
+            expired = self._keys is None or now - self._loaded_at >= self._ttl
+            if expired and self._cooldown_elapsed(now):
                 self._refresh(now)
             key = self._lookup(kid)
             if key is None and self._cooldown_elapsed(now):
@@ -104,9 +109,16 @@ class JwksCache:
 
 
 def _parse_keys(document: Mapping[str, Any]) -> dict[str, Any]:
-    """Map ``kid`` to key for every signing key in the set; keys without a kid are unusable."""
+    """Map ``kid`` to key for every usable signing key; one bad entry never poisons the set."""
+    entries = document.get("keys")
+    if not isinstance(entries, list):
+        raise ValueError("The JWKS document has no key list.")
     keys: dict[str, Any] = {}
-    for jwk in jwt.PyJWKSet.from_dict(dict(document)).keys:
+    for entry in entries:
+        try:
+            jwk = jwt.PyJWK(entry)
+        except (jwt.PyJWTError, TypeError, ValueError):
+            continue
         if jwk.key_id and jwk.public_key_use in (None, "sig"):
             keys[jwk.key_id] = jwk.key
     return keys

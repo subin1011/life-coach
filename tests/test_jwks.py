@@ -114,3 +114,30 @@ def test_http_fetcher_rejects_errors_and_non_objects(
     monkeypatch.setattr(jwks_module.httpx, "get", fake_get)
     with pytest.raises((httpx.HTTPStatusError, ValueError)):
         http_fetcher("https://idp.example.test/jwks")()
+
+
+def test_an_outage_after_expiry_does_not_refetch_on_every_request() -> None:
+    source = Source(jwks((KID, KEY)), OSError("down"))
+    cache = source.cache()
+    cache.key_for(KID)
+    source.now = 150  # expired; one failed attempt, then the cooldown applies
+    for _ in range(5):
+        cache.key_for(KID)
+    assert source.calls == 2
+
+
+def test_a_failed_first_load_is_not_retried_inside_the_cooldown() -> None:
+    source = Source(OSError("down"), jwks((KID, KEY)))
+    cache = source.cache()
+    for _ in range(3):
+        with pytest.raises(SigningKeyError):
+            cache.key_for(KID)
+    assert source.calls == 1
+    source.now = 11
+    assert cache.key_for(KID) is not None
+
+
+def test_one_unusable_key_does_not_hide_the_others() -> None:
+    document = jwks((KID, KEY))
+    document["keys"].insert(0, {"kty": "bogus", "kid": "weird"})
+    assert Source(document).cache().key_for(KID) is not None

@@ -91,6 +91,7 @@ class JwtValidator:
         )
 
     def _decode(self, token: str) -> dict[str, Any]:
+        # InvalidTokenError raised below is already the public type and passes through validate().
         header = jwt.get_unverified_header(token)
         kid = header.get("kid")
         if header.get("alg") not in self._algorithms or not isinstance(kid, str) or not kid:
@@ -132,7 +133,13 @@ class OAuthTokenVerifier(TokenVerifier):
         except InvalidTokenError as error:
             logger.info("Rejected bearer token: %s", error)
             return None
-        user_id = await asyncio.to_thread(self._users.ensure_user, claims.subject)
+        try:
+            user_id = await asyncio.to_thread(self._users.ensure_user, claims.subject)
+        except Exception as error:
+            # Deliberately not a 401: the token is fine and the client must keep it. The error
+            # propagates (HTTP 500) so the outage is visible; only its type is logged.
+            logger.error("User provisioning failed: %s", type(error).__name__)
+            raise
         return PrincipalAccessToken(
             token=token,
             client_id=claims.client_id,

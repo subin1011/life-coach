@@ -352,3 +352,14 @@ def test_app_builds_the_default_verifier_and_user_directory_from_settings() -> N
 def test_verifier_requires_oauth_settings() -> None:
     with pytest.raises(ValueError, match="not configured"):
         verifier_from_settings(Settings(_env_file=None), FakeUsers())  # type: ignore[call-arg]
+
+
+def test_a_user_directory_failure_is_not_reported_as_an_invalid_token() -> None:
+    class Broken:
+        def ensure_user(self, subject: str) -> str:
+            raise RuntimeError("db down")
+
+    with pytest.raises(RuntimeError):
+        asyncio.run(
+            OAuthTokenVerifier(validator(), Broken(), audience=AUDIENCE).verify_token(token())
+        )
