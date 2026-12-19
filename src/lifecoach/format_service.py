@@ -40,7 +40,9 @@ from lifecoach.storage.local_store import LocalGoalStore
 
 MAX_ANSWERS = len(DRAFT_CONTENT_FIELDS)
 MAX_NOTES_LENGTH = 2000
+_BAD_CATEGORIES = frozenset({"Cc", "Cs", "Co", "Cn"})  # Cf (ZWJ, RTL marks) stays allowed
 MAX_TRACKED_DRAFTS = 1000
+MAX_OPEN_DRAFTS = 20
 
 
 class RoundCounter:
@@ -58,9 +60,19 @@ class RoundCounter:
         self._lock = threading.Lock()
 
     def used(self, user_id: str, goal_id: str) -> int:
-        """Rounds already used for this draft."""
+        """Rounds already used for this draft (reading counts as recent use)."""
+        key = (user_id, goal_id)
         with self._lock:
-            return self._used.get((user_id, goal_id), 0)
+            if key in self._used:
+                self._used.move_to_end(key)
+            return self._used.get(key, 0)
+
+    def refund(self, user_id: str, goal_id: str) -> None:
+        """Give back the last round, for a call that saved nothing."""
+        key = (user_id, goal_id)
+        with self._lock:
+            if self._used.get(key, 0) > 0:
+                self._used[key] -= 1
 
     def take(self, user_id: str, goal_id: str) -> int:
         """Use one round and return its 1-based number; stays at ``MAX_ROUNDS + 1`` once spent."""
@@ -120,6 +132,10 @@ class FormatService:
         Raises :class:`ValidationFailedError` for over-long or control-character notes.
         """
         text = _clean_notes(notes)
+        if len(self._store.list_drafts()) >= MAX_OPEN_DRAFTS:
+            raise ConflictError(
+                f"There are already {MAX_OPEN_DRAFTS} unfinished drafts; finish one or resume it."
+            )
         saved = self._store.save_draft(DraftGoal(id=self._new_id(), notes=text))
         return self._view(saved)
 
@@ -147,7 +163,11 @@ class FormatService:
         draft = self._draft(goal_id)
         number = self._rounds.take(self._user_id, goal_id)
         result = apply_answers(draft, answers, self._today(), number)
-        saved = self._store.save_draft(result.draft) if result.applied else draft
+        try:
+            saved = self._store.save_draft(result.draft) if result.applied else draft
+        except ConflictError:
+            self._rounds.refund(self._user_id, goal_id)  # nothing was saved: keep the round
+            raise
         return FormatOut(
             applied=result.applied,
             rejected=tuple(
@@ -202,8 +222,8 @@ def _as_text(value: object) -> str:
 def _clean_notes(notes: str | None) -> str | None:
     if notes is None or not notes.strip():
         return None
-    text = unicodedata.normalize("NFC", notes).strip()
-    controls = any(unicodedata.category(c).startswith("C") and c not in "\n\t" for c in text)
+    text = unicodedata.normalize("NFC", notes.replace("\r\n", "\n")).strip()
+    controls = any(unicodedata.category(c) in _BAD_CATEGORIES and c not in "\n\t" for c in text)
     if len(text) > MAX_NOTES_LENGTH or controls:
         raise ValidationFailedError(
             [f"notes must be at most {MAX_NOTES_LENGTH} characters without control characters"]

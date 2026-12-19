@@ -25,6 +25,7 @@ from lifecoach.errors import (
     ValidationFailedError,
 )
 from lifecoach.format_service import (
+    MAX_OPEN_DRAFTS,
     MAX_TRACKED_DRAFTS,
     FormatService,
     RoundCounter,
@@ -96,6 +97,45 @@ def test_bad_notes_are_rejected(svc: FormatService, notes: str) -> None:
 
 def test_multiline_notes_are_allowed(svc: FormatService) -> None:
     assert svc.start_draft("a\n\tb").notes == "a\n\tb"
+    assert svc.start_draft("a\r\nb").notes == "a\nb"
+    assert svc.start_draft("\U0001f468\u200d\U0001f469").notes  # ZWJ sequence
+
+
+def test_open_drafts_are_capped(svc: FormatService) -> None:
+    for _ in range(MAX_OPEN_DRAFTS):
+        svc.start_draft()
+    with pytest.raises(ConflictError, match="unfinished drafts"):
+        svc.start_draft()
+
+
+def test_a_conflicting_save_keeps_the_round(svc: FormatService, store: LocalGoalStore) -> None:
+    draft = svc.start_draft()
+    stale = store.get(draft.goal_id)
+    store.save_draft(DraftGoal(id=draft.goal_id, title="Changed", updated_at=stale.updated_at))
+    real = store.get
+    store.get = lambda _id: stale  # type: ignore[method-assign]
+    try:
+        with pytest.raises(ConflictError):
+            svc.answer(draft.goal_id, {"unit": "km"})
+    finally:
+        store.get = real  # type: ignore[method-assign]
+    assert svc.get_draft(draft.goal_id).rounds_used == 0
+
+
+def test_reading_a_draft_keeps_its_counter_from_being_evicted() -> None:
+    counter = RoundCounter()
+    counter.take("u", "keep")
+    for n in range(MAX_TRACKED_DRAFTS - 1):
+        counter.take("u", f"g{n}")
+    assert counter.used("u", "keep") == 1
+    counter.take("u", "newest")
+    assert counter.used("u", "keep") == 1
+
+
+def test_refund_never_goes_below_zero() -> None:
+    counter = RoundCounter()
+    counter.refund("u", "g")
+    assert counter.used("u", "g") == 0
 
 
 def test_full_flow_ends_in_a_formatted_goal(svc: FormatService, store: LocalGoalStore) -> None:
@@ -309,6 +349,16 @@ def test_answers_for_unasked_fields_over_mcp(server: FastMCP) -> None:
     assert shown.structuredContent["answers"] == [{"field": "title", "value": "A"}]
 
 
+def test_a_boolean_is_not_a_number(server: FastMCP) -> None:
+    goal_id = call(server, FULL, "start_draft").structuredContent["goal_id"]
+    result = call(
+        server, FULL, "answer_questions", {"goal_id": goal_id, "answers": {"start_value": True}}
+    )
+    assert result.isError is True
+    shown = call(server, FULL, "get_draft", {"goal_id": goal_id})
+    assert shown.structuredContent["answers"] == []
+
+
 def test_the_cloud_server_gets_no_formatter_by_default() -> None:
     names = {t.name for t in build_server()._tool_manager.list_tools()}  # noqa: SLF001
     assert not names & TOOLS - {"ping"}
@@ -330,10 +380,20 @@ def test_main_serves_stdio_as_the_local_principal(
     monkeypatch.setenv("LIFECOACH_DATA_DIR", str(tmp_path))
     get_settings.cache_clear()
     try:
-        formatter_server.main()
+        assert formatter_server.main() == 0
     finally:
         get_settings.cache_clear()
     assert seen == [("solo", frozenset({"goals:read", "goals:write"}), "stdio")]
+
+
+def test_main_reports_an_unusable_data_dir(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    blocker = tmp_path / "file"
+    blocker.write_text("x")
+    monkeypatch.setenv("LIFECOACH_DATA_DIR", str(blocker / "sub"))
+    assert formatter_server.main() == formatter_server.EXIT_STARTUP_ERROR
+    assert "lifecoach-mcp-formatter:" in capsys.readouterr().err
 
 
 async def _stdio_session(data: Path) -> tuple[str, list[str], str, str]:

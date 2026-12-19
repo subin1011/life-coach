@@ -11,6 +11,7 @@ from collections.abc import Callable
 
 from mcp.server.fastmcp import FastMCP
 from mcp.types import ToolAnnotations
+from pydantic import StrictFloat, StrictInt, StrictStr
 
 from lifecoach.auth.principal import current_principal, repository_for_principal
 from lifecoach.auth.scopes import GOALS_READ, GOALS_WRITE, requires_scope
@@ -82,7 +83,9 @@ def register_formatter_tools(
 
     @requires_scope(GOALS_WRITE)
     @report_errors
-    def answer_questions(goal_id: str, answers: dict[str, str | float]) -> FormatOut:
+    def answer_questions(
+        goal_id: str, answers: dict[str, StrictStr | StrictInt | StrictFloat]
+    ) -> FormatOut:
         """Send the person's answers to the open questions of a draft (one round).
 
         answers maps a field name (domain, title, unit, start_value, target_value, start_date,
@@ -100,8 +103,9 @@ def register_formatter_tools(
     def finish_goal(goal_id: str) -> GoalOut:
         """Turn a complete draft into a formatted goal that the coaching tools accept.
 
-        The goal keeps the draft's id. Fails with VALIDATION_FAILED listing the open gaps while
-        any remain, NOT_FOUND, or CONFLICT when the goal is already formatted.
+        The goal keeps the draft's id; the draft's notes are not kept on it. Fails with
+        VALIDATION_FAILED listing the open gaps while any remain, NOT_FOUND, or CONFLICT when the
+        goal is already formatted.
         """
         return factory().finish(goal_id)
 

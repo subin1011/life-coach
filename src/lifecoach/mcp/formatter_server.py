@@ -7,10 +7,16 @@ goal store with the local coach server, which refuses drafts until they are form
 
 from __future__ import annotations
 
+import sys
+
+from pydantic import ValidationError
+
 from lifecoach.auth import local_principal, principal_scope
 from lifecoach.auth.scopes import GOALS_READ, GOALS_WRITE
 from lifecoach.config import data_dir
+from lifecoach.errors import CoachError
 from lifecoach.mcp.formatter_tools import format_service_factory_for
+from lifecoach.mcp.local import EXIT_STARTUP_ERROR, LocalServerError, prepare_data_dir
 from lifecoach.mcp.server import build_server
 from lifecoach.observability import configure_logging
 from lifecoach.settings import get_settings
@@ -36,20 +42,31 @@ Rules:
 """
 
 
-def main() -> None:
-    """Serve the formatter over stdio until the client disconnects, as the local principal."""
-    settings = get_settings()
-    configure_logging(settings.log_level)
-    principal = local_principal(settings.local_user_id, {GOALS_READ, GOALS_WRITE})
-    factory = format_service_factory_for(StoreRegistry.for_local(data_dir()))
-    with principal_scope(principal):
-        build_server(
+def main() -> int:
+    """Serve the formatter over stdio until the client disconnects, as the local principal.
+
+    Uses the same data directory as the local coach server (resolved to an absolute path), so
+    both see the same goals. Returns the exit code: 0 after a normal stop, 2 on startup failure.
+    """
+    try:
+        settings = get_settings()
+        configure_logging(settings.log_level)
+        root = prepare_data_dir(data_dir())
+        principal = local_principal(settings.local_user_id, {GOALS_READ, GOALS_WRITE})
+        factory = format_service_factory_for(StoreRegistry.for_local(root))
+        server = build_server(
             FORMATTER_NAME,
             FORMATTER_INSTRUCTIONS,
             formatter_factory=factory,
             coach_surfaces=False,
-        ).run(transport="stdio")
+        )
+    except (LocalServerError, ValidationError, CoachError) as error:
+        print(f"lifecoach-mcp-formatter: {error}", file=sys.stderr)
+        return EXIT_STARTUP_ERROR
+    with principal_scope(principal):
+        server.run(transport="stdio")
+    return 0
 
 
 if __name__ == "__main__":  # pragma: no cover
-    main()
+    raise SystemExit(main())
