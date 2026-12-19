@@ -103,3 +103,13 @@ first) and `.lock` the write lock.
 
 `draft.v1` changes only by adding optional fields. A breaking change is `draft.v2` with a
 migration; readers reject versions they do not know.
+
+## Formatter
+
+`lifecoach.frameworks.formatter` (ADR-0003, deterministic, no I/O). `apply_answers(draft, answers,
+today, round_number)` accepts answers only for fields that currently have a gap (others are
+rejected as `UNKNOWN_FIELD` or `NOT_ASKED`), parses them strictly, records `user` provenance and
+returns the updated draft, the rejections (fixed messages that never echo the answer) and a fresh
+gap report. `MAX_ROUNDS` (5) caps question rounds; the caller keeps the round number and
+`FormatResult.exhausted` says when to stop asking. `finalize(draft, today)` returns the formatted
+`Goal` (same `id`) or raises `ValidationFailedError` listing the remaining gaps.
