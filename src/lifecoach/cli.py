@@ -65,7 +65,9 @@ def build_parser() -> argparse.ArgumentParser:
     )
     export.add_argument("--out", type=Path, help="Write to this file (owner-only) instead")
     erase = sub.add_parser(
-        "erase", help="PERMANENTLY delete all your goals and check-ins", parents=[SOURCE_OPTION]
+        "erase",
+        help="PERMANENTLY delete all goals and check-ins in one store (see --source)",
+        parents=[SOURCE_OPTION],
     )
     erase.add_argument("--confirm", default="", help=f'Must be exactly "{ERASE_CONFIRMATION}"')
     return parser

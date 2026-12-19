@@ -26,6 +26,7 @@ without the user noticing.
 (`preferences.json` in the data directory, per machine, read on every call), else the only
 configured store, else `SOURCE_REQUIRED`. A named or preferred store that is not configured fails
 with `STORE_NOT_CONFIGURED`; there is no fallback. Export and delete (T29) must include the file.
+A file that is not a JSON object with a valid `default_source` is `VALIDATION_FAILED`, never a silent reset.
 
 ## Combined view (T28)
 `lifecoach.combined.combined_view` lists every active, formatted goal from both stores, once each.
@@ -38,3 +39,8 @@ the local server connects to the cloud `/mcp` endpoint with the user's own token
 `list_goals` (active only) and `get_progress` per goal. No local goal text is sent. Copy and move
 (T29) are the only way goal text moves between stores.
 
+
+## Source switch (T30)
+- Goal, progress and data tools take an optional `source` argument (last). Omitted means the routing order above. The CLI has `--source` on goal commands and `lifecoach source show|set|clear`.
+- The local server has `get_source_preference`, `set_source_preference` and `clear_source_preference`. They do not go through routing, so a corrupt file can still be read and cleared.
+- Delete and erase with `source` erase only that store. Erasing both stores is T29's job; until then a delete covers only the store named.
