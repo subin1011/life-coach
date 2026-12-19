@@ -4,8 +4,9 @@ from __future__ import annotations
 
 from enum import Enum
 from functools import lru_cache
+from urllib.parse import urlparse
 
-from pydantic import Field, field_validator
+from pydantic import Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from sqlalchemy.engine import URL
 
@@ -23,6 +24,11 @@ class Environment(str, Enum):
 
 DEFAULT_MCP_ALLOWED_HOSTS = ("127.0.0.1:*", "localhost:*", "[::1]:*")
 DEFAULT_MCP_ALLOWED_ORIGINS = ("http://127.0.0.1:*", "http://localhost:*", "http://[::1]:*")
+
+ASYMMETRIC_JWT_ALGORITHMS = frozenset(
+    {"RS256", "RS384", "RS512", "PS256", "PS384", "PS512", "ES256", "ES384", "ES512", "EdDSA"}
+)
+LOOPBACK_HOSTS = frozenset({"localhost", "127.0.0.1", "::1"})
 
 # Only local is wired up for now; staging/production are declared so config is ready for them.
 ENABLED_ENVIRONMENTS = frozenset({Environment.LOCAL})
@@ -53,10 +59,60 @@ class Settings(BaseSettings):
         default_factory=lambda: list(DEFAULT_MCP_ALLOWED_ORIGINS)
     )
 
+    # OAuth 2.1 resource server for the remote /mcp endpoint (docs/adr: we never run the IdP).
+    # Issuer, JWKS URL, audience and public URL are configured together or not at all.
+    oauth_issuer: str | None = None
+    oauth_jwks_url: str | None = None
+    oauth_audience: str | None = None
+    oauth_resource_url: str | None = None
+    oauth_algorithms: list[str] = Field(default_factory=lambda: ["RS256", "ES256"])
+    oauth_clock_skew_seconds: int = Field(default=60, ge=0, le=300)
+    oauth_jwks_ttl_seconds: int = Field(default=300, ge=30, le=86400)
+    oauth_jwks_refetch_cooldown_seconds: int = Field(default=30, ge=1, le=3600)
+    # Explicit, local-only escape hatch: serve /mcp without authentication.
+    mcp_auth_disabled: bool = False
+
     @field_validator("local_user_id")
     @classmethod
     def _safe_local_user_id(cls, value: str) -> str:
         return validate_user_id(value)
+
+    @field_validator("oauth_algorithms")
+    @classmethod
+    def _asymmetric_algorithms_only(cls, value: list[str]) -> list[str]:
+        unsafe = sorted(set(value) - ASYMMETRIC_JWT_ALGORITHMS)
+        if unsafe or not value:
+            allowed = sorted(ASYMMETRIC_JWT_ALGORITHMS)
+            raise ValueError(
+                f"oauth_algorithms must be a non-empty subset of {allowed} "
+                f"(rejected: {unsafe or 'empty list'})."
+            )
+        return value
+
+    @model_validator(mode="after")
+    def _oauth_is_complete_and_secure(self) -> Settings:
+        fields = {
+            "oauth_issuer": self.oauth_issuer,
+            "oauth_jwks_url": self.oauth_jwks_url,
+            "oauth_audience": self.oauth_audience,
+            "oauth_resource_url": self.oauth_resource_url,
+        }
+        given = {name for name, value in fields.items() if value}
+        if given and given != set(fields):
+            missing = ", ".join(sorted(set(fields) - given))
+            raise ValueError(f"OAuth is partly configured; also set: {missing}.")
+        for name in ("oauth_issuer", "oauth_jwks_url", "oauth_resource_url"):
+            _require_https(name, fields[name])
+        if given and self.mcp_auth_disabled:
+            raise ValueError("mcp_auth_disabled cannot be combined with OAuth settings.")
+        if self.mcp_auth_disabled and self.env is not Environment.LOCAL:
+            raise ValueError("mcp_auth_disabled is only allowed in the local environment.")
+        return self
+
+    @property
+    def oauth_configured(self) -> bool:
+        """Whether the OAuth resource-server settings are present (validated as a set)."""
+        return bool(self.oauth_issuer)
 
     @property
     def sqlalchemy_url(self) -> str:
@@ -79,6 +135,16 @@ class Settings(BaseSettings):
             raise EnvironmentNotEnabledError(
                 f"Environment '{self.env.value}' is not enabled yet; only 'local' is available."
             )
+
+
+def _require_https(name: str, value: str | None) -> None:
+    """Reject non-https URLs, except plain http to a loopback host (local development)."""
+    if not value:
+        return
+    parsed = urlparse(value)
+    loopback_http = parsed.scheme == "http" and parsed.hostname in LOOPBACK_HOSTS
+    if (parsed.scheme != "https" and not loopback_http) or not parsed.hostname:
+        raise ValueError(f"{name} must be an https URL (http only for localhost).")
 
 
 @lru_cache(maxsize=1)

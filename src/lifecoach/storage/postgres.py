@@ -80,6 +80,43 @@ CHECK_INS = Table(
 )
 
 
+USERS = Table(
+    "users",
+    _metadata,
+    Column("id", Uuid, primary_key=True, server_default=func.gen_random_uuid()),
+    Column("idp_subject", Text, nullable=False, unique=True),
+)
+
+
+class PostgresUserDirectory:
+    """Finds or creates users by identity-provider subject (first login provisions the row).
+
+    Runs as the non-owner role with ``app.idp_subject`` set transaction-locally, which is the only
+    thing Row Level Security lets it see or insert (``users_by_subject_*`` policies), so a bug
+    here cannot read or create any other user's row.
+    """
+
+    def __init__(self, sessions: sessionmaker[Session], role: str = APP_ROLE) -> None:
+        """Bind to ``sessions``; no connection is opened until the first call."""
+        self._sessions = sessions
+        self._role = role
+
+    def ensure_user(self, subject: str) -> str:
+        """The user id (UUID string) of ``subject``, created on first sight; concurrency safe."""
+        with self._sessions.begin() as session:
+            session.execute(select(func.set_config("role", self._role, True)))
+            session.execute(select(func.set_config("app.idp_subject", subject, True)))
+            session.execute(
+                pg_insert(USERS)
+                .values(idp_subject=subject)
+                .on_conflict_do_nothing(index_elements=[USERS.c.idp_subject])
+            )
+            user_id = session.execute(
+                select(USERS.c.id).where(USERS.c.idp_subject == subject)
+            ).scalar_one()
+        return str(user_id)
+
+
 class PostgresRepository(Repository):
     """Goals and check-ins of one user in PostgreSQL, isolated by Row Level Security."""
 
