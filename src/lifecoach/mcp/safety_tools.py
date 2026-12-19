@@ -7,18 +7,16 @@ weaken them.
 
 from __future__ import annotations
 
-from typing import Annotated
-
 from mcp.server.fastmcp import FastMCP
 from mcp.types import ToolAnnotations
-from pydantic import Field
 
 from lifecoach.auth.scopes import public_tool
 from lifecoach.dto import SafetyCheckOut, SafetyFindingOut
+from lifecoach.errors import ValidationFailedError
 from lifecoach.mcp.goal_tools import report_errors
 from lifecoach.mcp.guardrails import Guardrails
 from lifecoach.mcp.server import add_tool
-from lifecoach.safety import MAX_TEXT_LENGTH, Level, check_text
+from lifecoach.safety import Level, check_text
 
 _READ = ToolAnnotations(readOnlyHint=True, idempotentHint=True, openWorldHint=False)
 _INSTRUCTIONS = {
@@ -37,8 +35,8 @@ def register_safety_tools(server: FastMCP, guardrails: Guardrails | None = None)
     @public_tool
     @report_errors
     def safety_check(
-        text: Annotated[str, Field(min_length=1, max_length=MAX_TEXT_LENGTH)],
-        domain: Annotated[str | None, Field(max_length=40)] = None,
+        text: str,
+        domain: str | None = None,
     ) -> SafetyCheckOut:
         """Check a user message against the coach's safety boundaries before you advise.
 
@@ -47,7 +45,10 @@ def register_safety_tools(server: FastMCP, guardrails: Guardrails | None = None)
         refer or crisis; each finding says what to do. This is a keyword screen: a none result is
         not proof of safety, so keep using judgment. The text is not stored or returned.
         """
-        result = check_text(text, domain)
+        try:
+            result = check_text(text, domain)
+        except ValueError as error:  # generic message: never repeat the user's text
+            raise ValidationFailedError([str(error)]) from error
         return SafetyCheckOut(
             level=result.level.name.lower(),
             findings=[

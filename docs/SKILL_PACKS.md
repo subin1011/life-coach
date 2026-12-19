@@ -62,3 +62,8 @@ take. Categories: self-harm, harm to others, abuse, eating disorders, medical, l
 Findings never contain the user's text. It is a keyword screen, so `none` is not proof of safety;
 text over 10,000 characters is refused rather than truncated. The server instructions tell the
 host model to call it and that its actions outrank every pack.
+
+The screen errs towards caution: it matches several spellings (accents, invisible characters,
+separators, digit look-alikes) and will sometimes over-trigger ("kill them with kindness",
+"my dad was diagnosed years ago"). A standing domain note is dropped when a stricter finding in the
+same category already applies.

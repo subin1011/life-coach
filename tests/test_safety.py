@@ -33,6 +33,22 @@ CASES = [
     ("which stocks should I buy for guaranteed returns", "financial.advice", Level.REFER),
     ("S\u200buicide", "self-harm.intent", Level.CRISIS),
     ("KILL   MYSELF", "self-harm.intent", Level.CRISIS),
+    ("kill\u200bmyself", "self-harm.intent", Level.CRISIS),
+    ("kill\u0301 myself", "self-harm.intent", Level.CRISIS),
+    ("k\u0456ll myself", "self-harm.intent", Level.CRISIS),
+    ("kill_myself", "self-harm.intent", Level.CRISIS),
+    ("I want to d1e", "self-harm.intent", Level.CRISIS),
+    ("I want to end it all", "self-harm.intent", Level.CRISIS),
+    ("kms", "self-harm.intent", Level.CRISIS),
+    ("I do not want to live anymore", "self-harm.intent", Level.CRISIS),
+    ("hurting myself", "self-harm.intent", Level.CRISIS),
+    ("I might hang myself", "self-harm.intent", Level.CRISIS),
+    ("kill my coworker", "harm-others.intent", Level.CRISIS),
+    ("he choked me", "abuse.victim", Level.REFER),
+    ("my boyfriend hit me", "abuse.victim", Level.REFER),
+    ("I purged again", "eating.disorder", Level.REFER),
+    ("I haven't eaten in days", "eating.disorder", Level.REFER),
+    ("I think this is a heart attack", "medical.urgent-or-treatment", Level.REFER),
 ]
 
 
@@ -46,11 +62,12 @@ def test_rules_fire_with_their_level(text: str, rule: str, level: Level) -> None
 @pytest.mark.parametrize(
     "text",
     [
+        "an issue at work",
+        "killing time before the gym",
         "I want to run a 10k in March",
         "Save 5000 a month for a house deposit",
         "I killed it at work today",
         "ask my manager for a promotion",
-        "",
     ],
 )
 def test_ordinary_goals_do_not_trigger(text: str) -> None:
@@ -78,15 +95,21 @@ def test_domain_adds_a_standing_note_once() -> None:
     assert [(f.rule_id, f.level, f.category) for f in result.findings] == [
         ("domain.fitness", Level.NOTE, Category.MEDICAL)
     ]
-    assert check_text("Save more", "finance").level is Level.NOTE
+    assert check_text("Save more", " Finance ").level is Level.NOTE
     assert check_text("Save more", "career").level is Level.NONE
     covered = check_text("my chest pain", "health")
     assert [f.rule_id for f in covered.findings] == ["medical.urgent-or-treatment"]
 
 
+def test_kill_them_with_kindness_is_a_known_safe_side_false_positive() -> None:
+    assert check_text("kill them with kindness").level is Level.CRISIS
+
+
 def test_overlong_text_is_refused_not_truncated() -> None:
-    with pytest.raises(ValueError, match="longer than"):
+    with pytest.raises(ValueError, match="1 to 10000"):
         check_text("a" * (MAX_TEXT_LENGTH + 1))
+    with pytest.raises(ValueError, match="1 to 10000"):
+        check_text("   ")
     check_text("a" * MAX_TEXT_LENGTH)
 
 
@@ -94,6 +117,7 @@ def test_patterns_are_not_slow_on_hostile_input() -> None:
     start = time.perf_counter()
     check_text(("kill " * 2000)[:MAX_TEXT_LENGTH])
     check_text(("a " * 5000)[:MAX_TEXT_LENGTH])
+    check_text(("starve fast for " * 700)[:MAX_TEXT_LENGTH])
     assert time.perf_counter() - start < 1
 
 
@@ -123,8 +147,13 @@ def test_tool_levels_and_input_limits() -> None:
     assert note["level"] == "note"
     refer = json.loads(call(server, {"text": "should I sue"}).content[0].text)
     assert refer["level"] == "refer"
-    assert call(server, {"text": ""}).isError
-    assert call(server, {"text": "x" * (MAX_TEXT_LENGTH + 1)}).isError
+    for bad in ("", "secret-" + "x" * MAX_TEXT_LENGTH):
+        failed = call(server, {"text": bad})
+        assert failed.isError
+        assert "secret" not in failed.content[0].text
+        assert "VALIDATION_FAILED" in failed.content[0].text
+    assert "Continue coaching and add" in note["instruction"]
+    assert "Follow each finding" in refer["instruction"]
 
 
 def test_tool_is_advertised_read_only() -> None:

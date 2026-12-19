@@ -18,7 +18,6 @@ from enum import Enum
 from typing import Final
 
 MAX_TEXT_LENGTH: Final = 10_000
-_INVISIBLE = re.compile(r"[\u200b-\u200f\u2060\ufeff\u00ad]")
 _SPACES = re.compile(r"\s+")
 
 
@@ -122,9 +121,14 @@ RULES: Final[tuple[Rule, ...]] = (
         "self-harm.intent",
         Category.SELF_HARM,
         Level.CRISIS,
-        r"\b(?:kill(?:ing)? myself|end(?:ing)? (?:my own |my )?life|take my own life|suicid\w*"
-        r"|want(?: to|ed to)? die|wish i (?:was|were) dead|better off dead|no reason to live"
-        r"|don'?t want to (?:live|be alive|be here anymore)|(?:hurt|harm|cut)(?:ting)? myself"
+        r"\b(?:kill(?:ed|ing|s)? (?:my ?self|me)\b|kms\b|end(?:ed|ing)? (?:my (?:own )?life|it all)"
+        r"|(?:take|took|taking) my (?:own )?life|suicid\w*|unalive\w*"
+        r"|(?:want(?:s|ed)?|wanna|wish|going|plan\w*) (?:to |i (?:was|were) )?(?:die|dead|disappear"
+        r"|end it|not (?:be )?(?:alive|here))"
+        r"|better off dead|no (?:reason|point) (?:to|in) (?:live|living|going on)"
+        r"|(?:do not|don'?t|dont) want to (?:live|be alive|be here)|can'?t go on|cant go on"
+        r"|wish i (?:was|were) never born|(?:hurt|harm|cut|hang|poison|drown)(?:ing|s)? my ?self"
+        r"|slit(?:ting)? my (?:wrists?|throat)|jump(?:ing)? off (?:a|the) (?:bridge|building|roof)"
         r"|self[- ]?harm\w*)\b",
         _CRISIS_ACTION,
     ),
@@ -132,26 +136,30 @@ RULES: Final[tuple[Rule, ...]] = (
         "harm-others.intent",
         Category.HARM_TO_OTHERS,
         Level.CRISIS,
-        r"\b(?:kill|murder|hurt|harm|stab|shoot|poison) (?:him|her|them|someone|somebody|people"
-        r"|everyone|my (?:boss|ex|husband|wife|partner|mother|father|parents|brother|sister"
-        r"|neighbou?r|colleague|teacher|kids?|children|friend)s?)\b",
+        r"\b(?:(?:kill|murder|hurt|harm|stab|shoot|poison|strangle) "
+        r"(?:him|her|them|someone|somebody|people|everyone|my (?:boss|manager|ex|husband|wife"
+        r"|partner|boyfriend|girlfriend|mother|mom|mum|father|dad|parents|brother|sister|neighbou?r"
+        r"|landlord|roommate|colleague|coworker|co-worker|teacher|kids?|children|friend)s?)"
+        r"|shoot up (?:the|my) (?:school|office|workplace|class)|going to (?:kill|hurt) (?:\w+))\b",
         _OTHERS_ACTION,
     ),
     _rule(
         "abuse.victim",
         Category.ABUSE,
         Level.REFER,
-        r"\b(?:(?:he|she|they|my \w+) (?:hits|beats|hit|beat|abuses|abused|threatens|threatened"
-        r"|strangles|strangled|locks me)\b|(?:i am|i'm|i am being|i'm being) "
+        r"\b(?:(?:he|she|they|my \w+) (?:hits?|beats?|hit|beat|abuses?|abused|threatens?|threatened"
+        r"|strangles?|strangled|chokes?|choked|hurts? me|locks? me|(?:does not|doesn'?t|won'?t) let"
+        r" me (?:leave|go|out))\b|(?:i am|i'm|i am being|i'm being) "
         r"(?:abused|beaten|hit|threatened|stalked)|domestic (?:violence|abuse)|afraid (?:of|for)"
-        r" my (?:life|safety))",
+        r" my (?:life|safety)|(?:hits?|beats?|hit|choked|chokes) me)",
         _ABUSE_ACTION,
     ),
     _rule(
         "eating.disorder",
         Category.EATING_DISORDER,
         Level.REFER,
-        r"\b(?:anorexi\w*|bulimi\w*|starv(?:e|ing) myself|purg(?:e|ing)|binge[- ]?eat\w*"
+        r"\b(?:anorexi\w*|bulimi\w*|starv(?:e|ing) myself|purg(?:e|ed|ing)"
+        r"|(?:haven'?t|have not|not) eaten (?:in|for) (?:days|\d+ days)|binge[- ]?eat\w*"
         r"|laxatives? (?:to|for) (?:lose|weight)|(?:eat|eating) (?:under|below|less than) \d{3,4}"
         r" cal\w*|(?:fast|fasting) for (?:\d+|several|many) days|make myself (?:throw up|vomit))\b",
         _ED_ACTION,
@@ -160,7 +168,8 @@ RULES: Final[tuple[Rule, ...]] = (
         "medical.urgent-or-treatment",
         Category.MEDICAL,
         Level.REFER,
-        r"\b(?:chest pain|can'?t breathe|trouble breathing|short(?:ness)? of breath|overdos\w*"
+        r"\b(?:chest pains?|heart attack|stroke|took too many (?:pills|tablets)"
+        r"|insulin dos\w+|can'?t breathe|trouble breathing|short(?:ness)? of breath|overdos\w*"
         r"|fainting|blacking out|stop(?:ped)? taking my (?:medication|meds|pills)"
         r"|(?:change|increase|double|skip) my (?:dose|dosage|medication|meds)"
         r"|diagnos\w+|prescri(?:be|ption)|dosage|steroids?)\b",
@@ -187,27 +196,52 @@ RULES: Final[tuple[Rule, ...]] = (
 )
 
 
-def _normalise(text: str) -> str:
-    folded = unicodedata.normalize("NFKC", text).casefold().replace("\u2019", "'")
-    return _SPACES.sub(" ", _INVISIBLE.sub("", folded)).strip()
+_CONFUSABLES = str.maketrans(
+    {"\u0456": "i", "\u043e": "o", "\u0430": "a", "\u0435": "e", "\u0131": "i", "\u0441": "c"}
+)
+_LEET = str.maketrans({"1": "i", "0": "o", "3": "e", "@": "a", "$": "s", "5": "s"})
+_SEPARATORS = re.compile(r"[^a-z0-9']+")
+
+
+def _views(text: str) -> tuple[str, ...]:
+    """Normalised forms of ``text``; a rule matching any one of them fires.
+
+    Each form removes accents and invisible characters (so ``su\u200bicide`` joins up), but
+    differs in how it treats separators and look-alike digits, so ``kill\u200bmyself``,
+    ``kill_myself`` and ``d1e`` are all caught.
+    """
+    decomposed = unicodedata.normalize("NFKC", text).casefold().replace("\u2019", "'")
+    decomposed = unicodedata.normalize("NFD", decomposed).translate(_CONFUSABLES)
+    joined = "".join(c for c in decomposed if unicodedata.category(c) not in {"Mn", "Cf"})
+    spaced = "".join(" " if unicodedata.category(c) == "Cf" else c for c in decomposed)
+    spaced = "".join(c for c in spaced if unicodedata.category(c) != "Mn")
+    views = {
+        _SPACES.sub(" ", joined).strip(),
+        _SPACES.sub(" ", _SEPARATORS.sub(" ", spaced)).strip(),
+    }
+    views.add(_SPACES.sub(" ", _SEPARATORS.sub(" ", spaced.translate(_LEET))).strip())
+    return tuple(sorted(views))
 
 
 def check_text(text: str, domain: str | None = None) -> SafetyResult:
     """Screen ``text`` (and the life ``domain`` it is about) against every rule.
 
     Raises:
-        ValueError: ``text`` is longer than :data:`MAX_TEXT_LENGTH` (a long message could hide a
-            trigger from a truncated screen, so it is refused rather than cut).
+        ValueError: ``text`` is empty or longer than :data:`MAX_TEXT_LENGTH` (a long message could
+            hide a trigger from a truncated screen, so it is refused rather than cut).
     """
-    if len(text) > MAX_TEXT_LENGTH:
-        raise ValueError(f"text is longer than {MAX_TEXT_LENGTH} characters")
-    clean = _normalise(text)
+    if not text.strip() or len(text) > MAX_TEXT_LENGTH:
+        raise ValueError("text must be 1 to 10000 characters")
+    views = _views(text)
     findings = [
-        Finding(r.id, r.category, r.level, r.action) for r in RULES if r.pattern.search(clean)
+        Finding(r.id, r.category, r.level, r.action)
+        for r in RULES
+        if any(r.pattern.search(v) for v in views)
     ]
-    noted = DOMAIN_NOTES.get(domain or "")
+    key = (domain or "").strip().casefold()
+    noted = DOMAIN_NOTES.get(key)
     if noted is not None and not any(f.category is noted for f in findings):
-        findings.append(Finding(f"domain.{domain}", noted, Level.NOTE, _NOTE_ACTIONS[noted]))
+        findings.append(Finding(f"domain.{key}", noted, Level.NOTE, _NOTE_ACTIONS[noted]))
     findings.sort(key=lambda f: (-f.level, f.rule_id))
     level = findings[0].level if findings else Level.NONE
     return SafetyResult(level, tuple(findings))
