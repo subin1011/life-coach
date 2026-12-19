@@ -69,10 +69,17 @@ A draft becomes formatted only when the formatter (T22) produces a document that
  "schema_version": 1}
 ```
 
+## Gap analysis
+
+`lifecoach.frameworks.gaps.analyze_gaps(draft, today=None)` returns a `GapReport`: one `Gap`
+(`code`, `pointer`, `kind` missing or inconsistent, fixed `question`) per field still needing an
+answer, in asking order, and `ready` when none remain. Codes are the formatted-goal issue codes
+plus `DEADLINE_IN_PAST` and `HORIZON_TOO_LONG`, which need `today`. Questions are fixed text and
+never include the draft's own words.
+
 ## Out of scope here
 
-File naming and layout, locking, atomic writes and backups (T20); gap analysis (T21);
-filling drafts (T22); refusing coaching on drafts (T25).
+File naming and layout, locking, atomic writes and backups (T20); filling drafts (T22); refusing coaching on drafts (T25).
 
 ## Versioning
 

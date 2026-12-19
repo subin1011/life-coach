@@ -87,6 +87,8 @@ class IssueCode(str, Enum):
     UNSUPPORTED_SCHEMA_VERSION = "UNSUPPORTED_SCHEMA_VERSION"
     MILESTONE_OUT_OF_RANGE = "MILESTONE_OUT_OF_RANGE"
     STATE_MISMATCH = "STATE_MISMATCH"
+    DEADLINE_IN_PAST = "DEADLINE_IN_PAST"  # time-relative; reported by gap analysis only
+    HORIZON_TOO_LONG = "HORIZON_TOO_LONG"  # time-relative; reported by gap analysis only
 
 
 @dataclass(frozen=True)
