@@ -77,6 +77,12 @@ same category already applies.
 - `fitness` (T39): habit coaching for the `fitness` and `health` domains. Sections: intro, goals,
   habits, tracking, setbacks, and boundaries. It gives no medical, diet or dosing advice and points
   to the safety check and to professionals.
+- `finance` (T40): budgeting, saving and debt habits, money goals and check-ins. It names no
+  investments, loans or tax positions and sends those questions to a qualified adviser. Tests check
+  that every section passes `safety_check` with only the standing finance note.
+- `finance` (T40): budgeting, saving and debt habits, money goals and check-ins. It names no
+  investments, loans or tax positions and sends those questions to a qualified adviser. Tests check
+  that every section passes `safety_check` with only the standing finance note.
 - `relationships` (T41): everyday relationships and wellbeing (connection habits, preparing a hard
   conversation, stress and rest, weekly review). Domains `relationships` and `wellbeing`. It states
   it is not therapy, tells the host model to call `safety_check` and follow it, and gives no medical,
