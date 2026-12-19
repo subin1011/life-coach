@@ -67,3 +67,9 @@ The screen errs towards caution: it matches several spellings (accents, invisibl
 separators, digit look-alikes) and will sometimes over-trigger ("kill them with kindness",
 "my dad was diagnosed years ago"). A standing domain note is dropped when a stricter finding in the
 same category already applies.
+
+## Built-in packs
+
+- `finance` (T40): budgeting, saving and debt habits, money goals and check-ins. It names no
+  investments, loans or tax positions and sends those questions to a qualified adviser. Tests check
+  that every section passes `safety_check` with only the standing finance note.
