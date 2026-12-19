@@ -148,7 +148,7 @@
     }
   },
   "additionalProperties": false,
-  "description": "Goals matching a listing, oldest first. An envelope so paging can be added later (T18).",
+  "description": "One page of goals, oldest first; pass ``next_cursor`` to get the next page.\n\n``next_cursor`` is ``None`` on the last page. It is opaque: send it back unchanged, with the\nsame filters.",
   "properties": {
     "items": {
       "items": {
@@ -156,10 +156,23 @@
       },
       "title": "Items",
       "type": "array"
+    },
+    "next_cursor": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Next Cursor"
     }
   },
   "required": [
-    "items"
+    "items",
+    "next_cursor"
   ],
   "title": "GoalListOut",
   "type": "object",

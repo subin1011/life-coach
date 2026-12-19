@@ -20,10 +20,12 @@ from lifecoach.errors import ConflictError, ValidationFailedError
 from lifecoach.models import CheckIn, GoalSource
 from lifecoach.storage import (
     PostgresRepository,
+    Repository,
     StoreKind,
     StoreRegistry,
     postgres_factory,
 )
+from lifecoach.storage.base import Attempt, GoalQuery
 from lifecoach.storage.postgres import CHECK_INS, GOALS, PostgresAuditSink, PostgresUserDirectory
 from pg_support import ROOT, alembic, database_url, throwaway_database
 from storage_contract import RepositoryContract, make_goal
@@ -225,3 +227,113 @@ def test_audit_sink_appends_only_the_callers_metadata(sessions: sessionmaker[Ses
         assert [tuple(r) for r in rows] == [("ping", "ok", "req-1")]
         with pytest.raises(ProgrammingError):
             session.execute(text("DELETE FROM audit_log"))
+
+
+def test_a_failed_idempotent_operation_rolls_back_its_writes_and_the_key(
+    sessions: sessionmaker[Session],
+) -> None:
+    repo = PostgresRepository(sessions, provision_user(sessions, "alice"))
+
+    def failing(unit: Repository, attempt: Attempt) -> dict[str, object]:
+        unit.save_goal(make_goal())
+        raise ConflictError("boom")
+
+    with pytest.raises(ConflictError):
+        repo.run_idempotent("create_goal", "k1", "fp", failing)
+    assert repo.list_goals() == []
+    with sessions.begin() as session:
+        assert session.execute(text("SELECT count(*) FROM idempotency_keys")).scalar_one() == 0
+
+
+def test_the_key_row_stores_fingerprint_response_and_time(sessions: sessionmaker[Session]) -> None:
+    user_id = provision_user(sessions, "alice")
+    PostgresRepository(sessions, user_id).run_idempotent(
+        "create_goal", "k1", "fp", lambda unit, attempt: {"a": 1}
+    )
+    with sessions.begin() as session:
+        row = session.execute(
+            text(
+                "SELECT user_id, tool, key, fingerprint, response, created_at IS NOT NULL "
+                "FROM idempotency_keys"
+            )
+        ).one()
+    assert tuple(row) == (user_id, "create_goal", "k1", "fp", {"a": 1}, True)
+
+
+def test_two_concurrent_calls_with_one_key_write_exactly_once(
+    sessions: sessionmaker[Session],
+) -> None:
+    user_id = provision_user(sessions, "alice")
+    gate = Barrier(2)
+
+    def operation(unit: Repository, attempt: Attempt) -> dict[str, object]:
+        goal = unit.save_goal(make_goal())
+        unit.add_check_in(CheckIn(goal.id, date(2026, 1, 2), 1.0, "", "k1"))
+        return {"id": goal.id}
+
+    def call(_: int) -> dict[str, object]:
+        gate.wait()
+        return PostgresRepository(sessions, user_id).run_idempotent(
+            "check_in", "k1", "fp", operation
+        )
+
+    with ThreadPoolExecutor(2) as pool:
+        first, second = pool.map(call, range(2))
+    repo = PostgresRepository(sessions, user_id)
+    assert first == second
+    assert len(repo.list_goals()) == 1
+    assert len(repo.list_check_ins()) == 1
+
+
+def test_the_app_role_cannot_delete_or_read_other_users_keys(
+    sessions: sessionmaker[Session],
+) -> None:
+    alice = PostgresRepository(sessions, provision_user(sessions, "alice"))
+    bob_id = provision_user(sessions, "bob")
+    alice.run_idempotent("create_goal", "k1", "fp", lambda unit, attempt: {})
+    with sessions.begin() as session:
+        session.execute(text("SET LOCAL ROLE lifecoach_app"))
+        session.execute(text("SELECT set_config('app.user_id', :u, true)"), {"u": str(bob_id)})
+        assert session.execute(text("SELECT count(*) FROM idempotency_keys")).scalar_one() == 0
+    with sessions.begin() as session:
+        session.execute(text("SET LOCAL ROLE lifecoach_app"))
+        with pytest.raises(ProgrammingError):
+            session.execute(text("DELETE FROM idempotency_keys"))
+
+
+def test_paging_by_code_point_does_not_depend_on_the_database_collation(
+    sessions: sessionmaker[Session],
+) -> None:
+    repo = PostgresRepository(sessions, provision_user(sessions, "alice"))
+    for goal_id in ("a", "B", "_x", "b", "A"):
+        repo.save_goal(make_goal(id=goal_id))
+    page = repo.query_goals(GoalQuery(limit=10))
+    assert [g.id for g in page.items] == sorted(["a", "B", "_x", "b", "A"])
+
+
+def test_a_page_query_uses_the_c_collated_user_index(sessions: sessionmaker[Session]) -> None:
+    user_id = provision_user(sessions, "alice")
+    with sessions.begin() as session:
+        session.execute(
+            text(
+                "INSERT INTO goals (id, user_id, domain_key, title, unit, start_value, "
+                "target_value, start_date, deadline, updated_at) "
+                "SELECT 'g' || lpad(n::text, 6, '0'), :u, 'career', 't', 'u', 0, 1, "
+                "'2026-01-01', '2026-06-01', now() FROM generate_series(1, 5000) AS n"
+            ),
+            {"u": user_id},
+        )
+        session.execute(text("ANALYZE goals"))
+        session.execute(text("SET LOCAL enable_seqscan = off"))
+        plan = "\n".join(
+            row[0]
+            for row in session.execute(
+                text(
+                    "EXPLAIN SELECT id FROM goals WHERE user_id = :u"
+                    ' AND id COLLATE "C" > \'g000010\' ORDER BY id COLLATE "C" LIMIT 11'
+                ),
+                {"u": user_id},
+            )
+        )
+    assert "goals_user_id_c_idx" in plan, plan
+    assert "Sort" not in plan, plan

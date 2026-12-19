@@ -279,7 +279,7 @@ def test_prompt_arguments_are_quoted_and_capped(server: FastMCP) -> None:
 
 def test_resources_read_with_the_process_principal(server: FastMCP) -> None:
     # No bearer token (stdio path): the process principal is used.
-    assert read_json(server, FULL, "lifecoach://goals") == {"items": []}
+    assert read_json(server, FULL, "lifecoach://goals") == {"items": [], "next_cursor": None}
 
 
 def error_code(message: str) -> str:
