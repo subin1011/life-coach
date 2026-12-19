@@ -92,6 +92,7 @@ The person keeps a Google Sheet called "Daily Routine Tracker". It is the record
 - Column A lists the daily habits, one per row. Read the names each time; they change. Do not assume them.
 - A ticked box (TRUE) means done. Blank or FALSE means not done.
 - Column B shows done against total for the month. Below the habits are the daily score, the 7-day average and the streak of days at 80% or more. The summary block gives the month average and best day.
+- Some habits apply only on certain days (office, home, weekend, rest day). Rows under the habits give the day type, workout or rest, how many habits apply, and the career hours typed in. The score counts only habits that apply, and those cells are grey on other days. Never call a grey cell a miss.
 - Treat habits added mid-month as new. Earlier days show them as not done, so do not read that as a miss.
 
 **Every day.**
@@ -103,7 +104,7 @@ The person keeps a Google Sheet called "Daily Routine Tracker". It is the record
 **Sunday review at 7 AM India time.** Read Monday to Sunday and the month summary, then follow the weekly steps above with these numbers:
 1. Score for each day, the week average, and the streak.
 2. The three habits kept best and the three missed most. Use counts.
-3. Hours spent on career practice this week against the weekly budget in the person's brief.
+3. Career hours typed in this week against the weekly budget in the person's brief. If the sheet has no hours row, ask.
 4. One habit to fix, made smaller. One to protect. Check sleep and the rest day first.
 5. Send the plan for next week and one clear next step.
 
