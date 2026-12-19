@@ -29,7 +29,7 @@ from lifecoach.errors import (
 from lifecoach.models import GoalState
 from lifecoach.reminders import Cadence, Reminder, ReminderChannel
 from lifecoach.storage.base import next_version, utc_now, validate_user_id
-from lifecoach.storage.local_store import LOCAL_USER_ID, REMINDERS_FILE, LocalGoalStore
+from lifecoach.storage.local_store import REMINDERS_FILE, LocalGoalStore
 from lifecoach.storage.registry import StoreOwner
 from lifecoach.storage.reminders import ReminderRepository
 
@@ -43,6 +43,14 @@ def _parse_id(reminder_id: str) -> str:
         return str(UUID(reminder_id))
     except ValueError:
         raise ValidationFailedError(["Reminder ids are UUIDs."]) from None
+
+
+def _loggable_id(row: dict[str, Any]) -> str:
+    """The row's id when it is a canonical UUID, else a placeholder (never arbitrary file text)."""
+    try:
+        return _parse_id(row["id"])
+    except (KeyError, ValidationFailedError, AttributeError):
+        return "<invalid id>"
 
 
 def _stamp(value: datetime | None) -> str | None:
@@ -74,6 +82,10 @@ def _from_row(row: dict[str, Any]) -> Reminder:
     try:
         if type(row["enabled"]) is not bool or not isinstance(row["id"], str):
             raise ValueError("bad field type")
+        if _parse_id(row["id"]) != row["id"]:
+            raise ValueError("bad field type")
+        if row["updated_at"] is None or row["created_at"] is None:
+            raise ValueError("missing version")
         if row["goal_id"] is not None and not isinstance(row["goal_id"], str):
             raise ValueError("bad field type")
         channel = ReminderChannel(row["channel"])
@@ -202,9 +214,7 @@ class LocalReminderStore(ReminderRepository):
             try:
                 reminders.append(_from_row(row))
             except ValidationFailedError:
-                _LOG.warning(
-                    "Skipping reminder %r: stored row is unreadable.", str(row.get("id"))[:64]
-                )
+                _LOG.warning("Skipping reminder %s: stored row is unreadable.", _loggable_id(row))
         return reminders
 
 
@@ -218,4 +228,4 @@ def local_reminder_factory(root: Path) -> Callable[[StoreOwner], ReminderReposit
     return build
 
 
-__all__ = ["LOCAL_CHANNELS", "LOCAL_USER_ID", "LocalReminderStore", "local_reminder_factory"]
+__all__ = ["LOCAL_CHANNELS", "LocalReminderStore", "local_reminder_factory"]

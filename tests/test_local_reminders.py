@@ -113,10 +113,10 @@ def test_goal_link_rules(store, goals):
     assert store.list_reminders() == []
 
 
-def test_update_keeps_working_after_the_goal_is_archived_or_gone(store, goals):
+def test_update_keeps_working_after_the_goal_is_archived_or_gone(store, goals, tmp_path):
     goal = goals.save_goal(make_goal(1))
     saved = store.save_reminder(make(goal.id))
-    goals_file = goals._dir / "goals.json"
+    goals_file = path(tmp_path).with_name("goals.json")
     goals_file.write_text("[]", encoding="utf-8")  # the goal vanished
     updated = store.save_reminder(mark_sent(saved, NOW + timedelta(days=1)))
     assert updated.goal_id == goal.id
@@ -208,12 +208,12 @@ def test_writes_keep_backups(store, tmp_path):
     assert path(tmp_path).with_name("reminders.json.bak.1").exists()
 
 
-def test_save_under_the_lock_does_not_deadlock(store, goals):
+def test_save_under_the_lock_does_not_deadlock(goals, tmp_path):
     goal = goals.save_goal(make_goal(1))
     # the goal check runs inside save_reminder's lock; a second lock acquisition would time out
-    assert LocalReminderStore(
-        LocalGoalStore(goals._dir.parent.parent, lock_timeout=0.2)
-    ).save_reminder(make(goal.id))
+    assert LocalReminderStore(LocalGoalStore(tmp_path, lock_timeout=0.2)).save_reminder(
+        make(goal.id)
+    )
 
 
 def test_companion_files_are_allow_listed(goals):
@@ -240,6 +240,10 @@ def test_factory_scopes_by_owner_and_validates(tmp_path):
         {"enabled": "yes"},
         {"id": 7},
         {"goal_id": 7},
+        {"updated_at": None},
+        {"created_at": None},
+        {"id": "ABCDEF12-3456-7890-ABCD-EF1234567890"},
+        {"id": "private note text"},
     ],
 )
 def test_hand_edited_rows_with_bad_values_are_skipped(store, tmp_path, damage):
