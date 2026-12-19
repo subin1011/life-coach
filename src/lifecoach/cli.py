@@ -9,6 +9,7 @@ from datetime import date
 from pathlib import Path
 
 from lifecoach.config import data_dir
+from lifecoach.delivery.run import deliver_reminders
 from lifecoach.domains import DomainRegistry
 from lifecoach.dto import ProgressOut
 from lifecoach.errors import CoachError, ValidationFailedError
@@ -34,6 +35,10 @@ def build_parser() -> argparse.ArgumentParser:
     check.add_argument("goal_id")
     check.add_argument("value", type=float)
     check.add_argument("--note", default="")
+    deliver = sub.add_parser(
+        "deliver-reminders", help="Run the push delivery worker (email and webhook reminders)"
+    )
+    deliver.add_argument("--once", action="store_true", help="Do one pass and exit")
     review = sub.add_parser("review", help="Weekly accountability review")
     review.add_argument("--domain")
     export = sub.add_parser("export", help="Write all your data as JSON (stdout, or --out FILE)")
@@ -58,6 +63,8 @@ def _format_report(report: ProgressOut) -> str:
 def main(argv: Sequence[str] | None = None, service: CoachService | None = None) -> int:
     """Run the CLI. ``service`` is injectable for tests."""
     args = build_parser().parse_args(argv)
+    if args.command == "deliver-reminders":
+        return deliver_reminders(once=args.once)
     if service is None:
         root = data_dir()
         repo = StoreRegistry.for_local(root).get(StoreKind.LOCAL, LocalOwner())
