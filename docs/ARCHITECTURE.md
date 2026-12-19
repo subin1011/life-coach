@@ -3,6 +3,7 @@
 ```
 src/lifecoach/
   models.py        pure dataclasses (Goal, CheckIn, Domain, Milestone)
+  skillpacks/      skill pack format, loader and registry (docs/SKILL_PACKS.md, T36)
   domains/         DomainRegistry + builtin/*.json  (add a life area = add a JSON file)
   frameworks/      deterministic coaching logic: smart.py, breakdown.py, progress.py
   storage/         Repository (port) + LocalGoalStore (files) and PostgresRepository (adapters)
@@ -41,7 +42,9 @@ Decisions are recorded in [docs/adr](adr/README.md).
    (`check_in`, `get_progress`, `weekly_review` in `mcp/progress_tools.py`, T16; scopes `progress:read`/`progress:write`).
    Resources (`mcp/resources.py`, T17): `lifecoach://domains`, `lifecoach://goals`,
    `lifecoach://goals/{goal_id}` (`goals:read`), `lifecoach://progress/{goal_id}` (`progress:read`)
-   and the public `lifecoach://guide/smart`. Prompts (`mcp/prompts.py`): `set_goal`, `check_in`,
+   the public `lifecoach://guide/smart`, and the public skill pack resources `lifecoach://packs`,
+   `lifecoach://packs/{key}` (`mcp/pack_resources.py`, [Skill packs](SKILL_PACKS.md)).
+   Prompts (`mcp/prompts.py`): `set_goal`, `check_in`,
    `weekly_review`, `break_down_goal`; they name tools and embed no user data, so they are public.
    The server `instructions` (`mcp/guidance.py`) describe the coaching flow. Every tool, resource
    and prompt must declare its authorization (`unprotected_surfaces` is empty, checked at startup).

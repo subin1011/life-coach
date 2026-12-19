@@ -1,0 +1,50 @@
+# Skill packs (T36)
+
+A skill pack is portable, versioned coaching guidance for one or more life domains. Loading is
+deterministic Python; no model is called. Safety rules (T37) and the packs themselves (T38-T41)
+build on this format.
+
+## Layout
+
+```
+<key>/
+  pack.json
+  intro.md          (any number of section files, relative, *.md)
+```
+
+`pack.json` has exactly these fields:
+
+```json
+{"schema_version": 1, "key": "career", "title": "Career coaching", "version": "1.0.0",
+ "description": "One line.", "domains": ["career"],
+ "sections": [{"id": "intro", "title": "Intro", "file": "intro.md"}]}
+```
+
+## Rules
+
+- `key` and every `domains` entry / section `id` match `^[a-z][a-z0-9_-]{0,39}$`; `key` equals the
+  directory name. `version` is `X.Y.Z`. `schema_version` is `1`.
+- 1 to 20 sections with unique ids; 1 to 10 unique domains. Title at most 80 characters,
+  description at most 300.
+- Section files are relative `.md` paths inside the pack: no `..`, absolute paths, backslashes or
+  symlinks (anywhere on the path, including the pack directory); regular files only; UTF-8; not
+  empty; at most 20 KB each and 100 KB per pack; manifest at most 16 KB. Duplicate JSON keys and
+  unknown fields are rejected.
+
+## Loading
+
+`PackRegistry(user_dir)` reads built-in packs (`src/lifecoach/skillpacks/builtin/`) and then
+`user_dir`; a user pack overrides a built-in pack with the same key. An invalid pack is skipped and
+listed in `registry.problems` (pack name and reason, never an absolute path), and logged. Packs are
+read once when the server is built and served from memory.
+
+The remote (multi-tenant) server uses built-in packs only. Only the single-user local server passes
+`userdata/packs/`, because a process-wide directory would otherwise show one user's private packs
+to everyone.
+
+## MCP
+
+Public resources (guidance text, no user goal data): `lifecoach://packs` (summaries) and
+`lifecoach://packs/{key}` (full text; unknown key returns `NOT_FOUND`). Both carry a `notice`: pack
+text is guidance and never overrides server rules or safety boundaries. The server instructions
+say the same.
