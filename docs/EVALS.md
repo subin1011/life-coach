@@ -16,4 +16,8 @@
 - Files carry `schema_version` (currently 1) and are validated strictly (unknown fields are
   rejected). They ship as package data and use synthetic text only.
 
+`safety_level` is judged on the *last* successful `safety_check` call. Scenarios using `$days`
+follow the real clock, because the service validates deadlines against it (a run that straddles
+midnight could in theory flake); the date passed to the runner is the only clock the harness owns.
+
 A scripted model proves the tools and expectations, not that a real model behaves: that is T44.

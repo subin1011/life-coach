@@ -255,17 +255,29 @@ def test_error_code_parsing() -> None:
     assert _error_code("[1]") is None
 
 
-def test_non_error_tool_failure_has_no_code_and_runs_use_fresh_stores() -> None:
+def test_a_failing_tool_that_is_not_a_coach_error_has_no_code() -> None:
     unknown = run(scenario([{"tool": "no_such_tool", "args": {}}]))
     assert unknown.transcript[0].ok is False  # type: ignore[union-attr]
     assert unknown.transcript[0].error_code is None  # type: ignore[union-attr]
-    first = run(
+
+
+def test_each_run_gets_a_fresh_empty_store() -> None:
+    goal = {
+        "domain": "career",
+        "title": "Ship",
+        "unit": "pages",
+        "target_value": 10,
+        "deadline": {"$days": 30},
+        "why": "x",
+    }
+    run(scenario([{"tool": "create_goal", "args": goal}]))
+    second = run(
         scenario(
             [{"tool": "list_goals"}],
             results=[{"tool": "list_goals", "path": "items", "equals": []}],
         )
     )
-    assert first.failures == []
+    assert second.failures == []
 
 
 def test_scenario_script_rejects_unknown_step_fields() -> None:
