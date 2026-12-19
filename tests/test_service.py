@@ -291,3 +291,23 @@ def test_archived_goals_do_not_feed_the_streak_or_accept_check_ins(service: Coac
     assert service.weekly_review().streak_weeks == 0
     with pytest.raises(ConflictError, match="archived"):
         service.check_in(goal_id, 2)
+
+
+def test_progress_reports_one_goal_of_any_status_but_not_archived(service):
+    goal = add(service)
+    service.check_in(goal.id, 3)
+    assert service.progress(goal.id).current == 3
+    service.update_goal(goal.id, GoalChanges(status=GoalStatus.PAUSED))
+    assert service.progress(goal.id).goal.status is GoalStatus.PAUSED
+    service.archive_goal(goal.id)
+    with pytest.raises(ConflictError, match="archived"):
+        service.progress(goal.id)
+    with pytest.raises(NotFoundError):
+        service.progress("zzz")
+
+
+def test_check_in_rejects_an_overlong_note(service):
+    goal = add(service)
+    with pytest.raises(ValidationFailedError, match="at most"):
+        service.check_in(goal.id, 1, "n" * 2001)
+    assert service.check_in(goal.id, 1, "n" * 2000).note == "n" * 2000

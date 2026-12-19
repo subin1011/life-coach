@@ -49,7 +49,7 @@ def service_factory_for(
     return build
 
 
-def _report_errors(fn: F) -> F:
+def report_errors(fn: F) -> F:
     """Turn a :class:`CoachError` into a tool error carrying the ``ErrorOut`` JSON."""
 
     @functools.wraps(fn)
@@ -83,7 +83,7 @@ def register_goal_tools(
     """Register the seven goal tools on ``server``."""
 
     @requires_scope(GOALS_WRITE)
-    @_report_errors
+    @report_errors
     def create_goal(  # noqa: PLR0913, PLR0917 (flat tool arguments are the MCP input schema)
         domain: str,
         title: str,
@@ -103,7 +103,7 @@ def register_goal_tools(
         return service_factory().add_goal(spec)
 
     @requires_scope(GOALS_READ)
-    @_report_errors
+    @report_errors
     def list_goals(
         status: GoalStatus | None = None,
         domain: str | None = None,
@@ -116,13 +116,13 @@ def register_goal_tools(
         return service_factory().list_goals(status, domain, include_archived)
 
     @requires_scope(GOALS_READ)
-    @_report_errors
+    @report_errors
     def get_goal(goal_id: str) -> GoalOut:
         """Get one goal by id. Fails with NOT_FOUND when it does not exist."""
         return service_factory().get_goal(goal_id)
 
     @requires_scope(GOALS_WRITE)
-    @_report_errors
+    @report_errors
     def update_goal(  # noqa: PLR0913, PLR0917 (flat tool arguments are the MCP input schema)
         goal_id: str,
         title: str | None = None,
@@ -143,7 +143,7 @@ def register_goal_tools(
         return service_factory().update_goal(goal_id, changes)
 
     @requires_scope(GOALS_WRITE)
-    @_report_errors
+    @report_errors
     def archive_goal(goal_id: str) -> GoalOut:
         """Retire a goal: it leaves listings, reports and reviews but its history is kept.
 
