@@ -104,6 +104,8 @@ def test_local_module_answers_initialize_and_tools_list_over_stdio() -> None:
         "check_in",
         "check_smart",
         "create_goal",
+        "delete_my_data",
+        "export_my_data",
         "get_goal",
         "get_progress",
         "list_goals",

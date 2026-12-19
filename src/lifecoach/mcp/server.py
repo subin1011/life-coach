@@ -139,10 +139,12 @@ def build_server(  # noqa: PLR0913 - one optional collaborator per concern
     register_packs(server, packs or PackRegistry())
     register_prompts(server)
     if service_factory is not None:
+        from lifecoach.mcp.data_tools import register_data_tools  # noqa: PLC0415 (import cycle)
         from lifecoach.mcp.goal_tools import register_goal_tools  # noqa: PLC0415 (import cycle)
         from lifecoach.mcp.progress_tools import register_progress_tools  # noqa: PLC0415
 
         register_goal_tools(server, service_factory, guardrails)
         register_progress_tools(server, service_factory, guardrails)
+        register_data_tools(server, service_factory, guardrails)
         register_resources(server, service_factory, guardrails)
     return server

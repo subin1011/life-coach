@@ -33,6 +33,8 @@ policy allows.
 | `progress:read` | View progress and weekly reviews (these include each goal's title and why, so it also reveals goal contents) |
 | `progress:write` | Record check-ins |
 | `reminders:manage` | View and change reminders |
+| `data:export` | Download a copy of all your data (`export_my_data`) |
+| `data:delete` | Permanently erase all your data (`delete_my_data`); grant it only to clients you trust with that, and never by default |
 
 Life Coach reads scopes from the `scope` claim (space separated, RFC 9068) or `scp` (string or
 list). Grant read scopes by default for a read-only assistant; add the write scopes only for

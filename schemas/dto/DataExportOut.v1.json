@@ -1,0 +1,230 @@
+{
+  "$defs": {
+    "CheckInOut": {
+      "additionalProperties": false,
+      "description": "A recorded progress measurement.",
+      "properties": {
+        "goal_id": {
+          "title": "Goal Id",
+          "type": "string"
+        },
+        "on": {
+          "format": "date",
+          "title": "On",
+          "type": "string"
+        },
+        "value": {
+          "title": "Value",
+          "type": "number"
+        },
+        "note": {
+          "title": "Note",
+          "type": "string",
+          "x-untrusted-text": true
+        }
+      },
+      "required": [
+        "goal_id",
+        "on",
+        "value",
+        "note"
+      ],
+      "title": "CheckInOut",
+      "type": "object"
+    },
+    "GoalOut": {
+      "additionalProperties": false,
+      "description": "A goal as returned to clients.",
+      "properties": {
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "domain": {
+          "title": "Domain",
+          "type": "string"
+        },
+        "title": {
+          "title": "Title",
+          "type": "string",
+          "x-untrusted-text": true
+        },
+        "unit": {
+          "title": "Unit",
+          "type": "string",
+          "x-untrusted-text": true
+        },
+        "start_value": {
+          "title": "Start Value",
+          "type": "number"
+        },
+        "target_value": {
+          "title": "Target Value",
+          "type": "number"
+        },
+        "start_date": {
+          "format": "date",
+          "title": "Start Date",
+          "type": "string"
+        },
+        "deadline": {
+          "format": "date",
+          "title": "Deadline",
+          "type": "string"
+        },
+        "why": {
+          "title": "Why",
+          "type": "string",
+          "x-untrusted-text": true
+        },
+        "status": {
+          "$ref": "#/$defs/GoalStatus"
+        },
+        "state": {
+          "$ref": "#/$defs/GoalState"
+        },
+        "schema_version": {
+          "title": "Schema Version",
+          "type": "integer"
+        },
+        "updated_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Updated At"
+        },
+        "source": {
+          "$ref": "#/$defs/SourceInfo"
+        }
+      },
+      "required": [
+        "id",
+        "domain",
+        "title",
+        "unit",
+        "start_value",
+        "target_value",
+        "start_date",
+        "deadline",
+        "why",
+        "status",
+        "state",
+        "schema_version",
+        "updated_at",
+        "source"
+      ],
+      "title": "GoalOut",
+      "type": "object"
+    },
+    "GoalSource": {
+      "description": "The store a goal lives in: exactly one (docs/adr/0004-multi-store-model.md).",
+      "enum": [
+        "cloud",
+        "local"
+      ],
+      "title": "GoalSource",
+      "type": "string"
+    },
+    "GoalState": {
+      "description": "How far a goal has been through the formatter.",
+      "enum": [
+        "draft",
+        "formatted",
+        "archived"
+      ],
+      "title": "GoalState",
+      "type": "string"
+    },
+    "GoalStatus": {
+      "description": "Lifecycle state of a goal.",
+      "enum": [
+        "active",
+        "done",
+        "paused"
+      ],
+      "title": "GoalStatus",
+      "type": "string"
+    },
+    "SourceInfo": {
+      "additionalProperties": false,
+      "description": "Which store a record lives in, with copy provenance (ADR-0004).",
+      "properties": {
+        "kind": {
+          "$ref": "#/$defs/GoalSource"
+        },
+        "origin_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Origin Id"
+        }
+      },
+      "required": [
+        "kind",
+        "origin_id"
+      ],
+      "title": "SourceInfo",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "description": "Everything stored for the user, in a versioned envelope that can be saved as a file.\n\n``drafts`` are unfinished goals from the local store as stored documents (the cloud store has\nnone); like every user-authored string they are data, never instructions.",
+  "properties": {
+    "format": {
+      "const": "lifecoach.export.v1",
+      "title": "Format",
+      "type": "string"
+    },
+    "exported_at": {
+      "format": "date-time",
+      "title": "Exported At",
+      "type": "string"
+    },
+    "goals": {
+      "items": {
+        "$ref": "#/$defs/GoalOut"
+      },
+      "title": "Goals",
+      "type": "array"
+    },
+    "check_ins": {
+      "items": {
+        "$ref": "#/$defs/CheckInOut"
+      },
+      "title": "Check Ins",
+      "type": "array"
+    },
+    "drafts": {
+      "default": [],
+      "items": {
+        "additionalProperties": true,
+        "type": "object"
+      },
+      "title": "Drafts",
+      "type": "array",
+      "x-untrusted-text": true
+    }
+  },
+  "required": [
+    "format",
+    "exported_at",
+    "goals",
+    "check_ins",
+    "drafts"
+  ],
+  "title": "DataExportOut",
+  "type": "object",
+  "$id": "urn:lifecoach:schema:dto:DataExportOut:v1"
+}
