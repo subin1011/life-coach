@@ -44,6 +44,7 @@ entry point.
 | Writing tests, or any Python change that needs tests | `.claude/skills/python-unit-testing/SKILL.md` |
 | Reviewing Python changes | `.claude/skills/python-code-review/SKILL.md` |
 | PostgreSQL schema, SQL, migrations, or Postgres storage | `.claude/skills/postgres-db-expert/SKILL.md` |
+| System Design progress tracking, architecture practice reviews, and SDE interview preparation for system design | `.claude/skills/system-design-progress-coach/SKILL.md` |
 | DSA practice tracking, LeetCode reviews, algorithm skill gaps, interview preparation for SDE roles | `.claude/skills/dsa-progress-coach/SKILL.md` |
 
 Use multiple skills when the task crosses their areas; the skills themselves specify related
