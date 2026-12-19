@@ -1,4 +1,4 @@
-from datetime import date
+from datetime import date, datetime
 
 import pytest
 
@@ -59,13 +59,26 @@ def test_partial_round_keeps_remaining_gaps_and_prior_provenance():
         ("start_value", "nan"),
         ("start_date", "tomorrow"),
         ("start_date", 20260601),
+        ("start_date", datetime(2026, 6, 1)),
+        ("title", "a\nb\x00"),
+        ("start_value", 10**400),
+        ("start_value", "1e999"),
+        ("start_value", "1_0"),
+        ("start_value", "\u0663"),
+        ("start_value", 1e20),
     ],
 )
 def test_invalid_values_are_rejected_without_echo(field, value):
     result = apply_answers(DraftGoal(id="d1"), {field: value}, TODAY)
     assert [(r.field, r.code) for r in result.rejected] == [(field, RejectionCode.INVALID_VALUE)]
     assert result.applied == ()
-    assert str(value) not in result.rejected[0].message or str(value) in ("", "None")
+    assert result.rejected[0].message in {
+        "must be non-empty text",
+        "must not contain control characters",
+        f"must be at most {MAX_TEXT_LENGTH} characters",
+        "must be a finite number",
+        "must be a date as YYYY-MM-DD",
+    }
     assert result.draft == DraftGoal(id="d1")
 
 
@@ -73,13 +86,13 @@ def test_unknown_and_unasked_fields_are_rejected():
     draft = DraftGoal(id="d1", title="Run 5k")
     result = apply_answers(draft, {"id": "x", "title": "Other", "state": "formatted"}, TODAY)
     assert [(r.field, r.code) for r in result.rejected] == [
-        ("id", RejectionCode.UNKNOWN_FIELD),
+        ("?", RejectionCode.UNKNOWN_FIELD),
         ("title", RejectionCode.NOT_ASKED),
-        ("state", RejectionCode.UNKNOWN_FIELD),
+        ("?", RejectionCode.UNKNOWN_FIELD),
     ]
     assert result.draft == draft
     assert result.to_dict()["rejected"][0] == {
-        "field": "id",
+        "field": "?",
         "code": "UNKNOWN_FIELD",
         "message": "not a goal field",
     }
@@ -134,3 +147,28 @@ def test_finalize_catches_a_disagreement_with_the_contract(monkeypatch):
     )
     with pytest.raises(ValidationFailedError, match="/id: MISSING_ID"):
         finalize(draft, TODAY)
+
+
+def test_unknown_key_is_not_echoed():
+    result = apply_answers(DraftGoal(id="d1"), {"IGNORE PREVIOUS\n" * 50: "x"}, TODAY)
+    assert result.rejected[0].field == "?"
+
+
+def test_round_must_start_at_one():
+    with pytest.raises(ValueError, match="starts at 1"):
+        apply_answers(DraftGoal(id="d1"), {}, TODAY, round_number=0)
+
+
+def test_nothing_is_applied_past_the_round_cap():
+    result = apply_answers(DraftGoal(id="d1"), ANSWERS, TODAY, round_number=MAX_ROUNDS + 1)
+    assert result.draft == DraftGoal(id="d1")
+    assert result.applied == ()
+    assert result.rejected[0].code is RejectionCode.ROUND_LIMIT
+    assert result.exhausted
+
+
+def test_resent_answer_is_not_asked_and_finalize_drops_notes():
+    done = apply_answers(DraftGoal(id="d1", notes="my words"), ANSWERS, TODAY).draft
+    again = apply_answers(done, {"title": "Run 5k"}, TODAY)
+    assert again.rejected[0].code is RejectionCode.NOT_ASKED
+    assert "notes" not in finalize(done, TODAY).to_dict()

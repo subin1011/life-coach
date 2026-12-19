@@ -9,6 +9,8 @@ text and never echo the answer, which is untrusted.
 from __future__ import annotations
 
 import math
+import re
+import unicodedata
 from collections.abc import Mapping
 from dataclasses import dataclass, replace
 from datetime import date
@@ -23,6 +25,8 @@ from lifecoach.models import Goal, GoalState
 
 MAX_ROUNDS = 5  # question rounds before the formatter stops asking (ADR-0003)
 MAX_TEXT_LENGTH = 200
+MAX_MAGNITUDE = 1e12
+_NUMBER = re.compile(r"[+-]?(\d+(\.\d*)?|\.\d+)([eE][+-]?\d+)?", re.ASCII)
 _TEXT = frozenset({"domain", "title", "unit", "why"})
 _NUMBERS = frozenset({"start_value", "target_value"})
 _DATES = frozenset({"start_date", "deadline"})
@@ -34,11 +38,12 @@ class RejectionCode(str, Enum):
     UNKNOWN_FIELD = "UNKNOWN_FIELD"
     NOT_ASKED = "NOT_ASKED"
     INVALID_VALUE = "INVALID_VALUE"
+    ROUND_LIMIT = "ROUND_LIMIT"
 
 
 @dataclass(frozen=True)
 class Rejection:
-    """One answer that was not applied. ``field`` is the caller's key, shown as sent."""
+    """One answer that was not applied. ``field`` is ``?`` for an unknown key."""
 
     field: str
     code: RejectionCode
@@ -80,7 +85,9 @@ class _InvalidAnswerError(ValueError):
 
 
 def _text(value: Any) -> str:
-    text = value.strip() if isinstance(value, str) else ""
+    text = unicodedata.normalize("NFC", value).strip() if isinstance(value, str) else ""
+    if any(unicodedata.category(c).startswith("C") for c in text):
+        raise _InvalidAnswerError("must not contain control characters")
     if not text:
         raise _InvalidAnswerError("must be non-empty text")
     if len(text) > MAX_TEXT_LENGTH:
@@ -91,20 +98,28 @@ def _text(value: Any) -> str:
 def _number(value: Any) -> float:
     if isinstance(value, bool):
         raise _InvalidAnswerError("must be a finite number")
+    if isinstance(value, str):
+        value = value.strip()
+        if not _NUMBER.fullmatch(value):
+            raise _InvalidAnswerError("must be a finite number")
     try:
-        number = float(value.strip() if isinstance(value, str) else value)
-    except (TypeError, ValueError):
+        number = float(value)
+    except (TypeError, ValueError, OverflowError):
         raise _InvalidAnswerError("must be a finite number") from None
-    if not math.isfinite(number):
+    if not math.isfinite(number) or abs(number) > MAX_MAGNITUDE:
         raise _InvalidAnswerError("must be a finite number")
     return number
 
 
+def _bad_date() -> date:
+    raise ValueError
+
+
 def _date(value: Any) -> date:
-    if isinstance(value, date):
+    if type(value) is date:
         return value
     try:
-        return date.fromisoformat(value.strip() if isinstance(value, str) else "")
+        return date.fromisoformat(value.strip()) if isinstance(value, str) else _bad_date()
     except ValueError:
         raise _InvalidAnswerError("must be a date as YYYY-MM-DD") from None
 
@@ -122,17 +137,23 @@ def apply_answers(
 ) -> FormatResult:
     """Apply one round of user answers to ``draft``.
 
-    ``round_number`` is the 1-based number of this round, kept by the caller. Fields without a
-    current gap are rejected (``NOT_ASKED``), so an answered field is never overwritten and an
-    answer cannot reach fields the user was not asked about. Accepted values get ``user``
-    provenance. The gap report is recomputed against ``today`` after applying.
+    ``round_number`` is the 1-based round, kept by the caller; past ``MAX_ROUNDS`` nothing is
+    applied. Fields without a current gap are rejected (``NOT_ASKED``), so an answered field is
+    never overwritten and an answer cannot reach fields the user was not asked about. Accepted
+    values get ``user`` provenance. The gap report is recomputed against ``today`` afterwards.
     """
+    if round_number < 1:
+        raise ValueError("round_number starts at 1")
+    if round_number > MAX_ROUNDS:
+        limit = Rejection("*", RejectionCode.ROUND_LIMIT, "question rounds are used up")
+        return FormatResult(draft, (), (limit,), analyze_gaps(draft, today), round_number)
     asked = {gap.field for gap in analyze_gaps(draft, today).gaps}
     updates: dict[str, Any] = {}
     rejected: list[Rejection] = []
     for name, value in answers.items():
         if name not in DRAFT_CONTENT_FIELDS:
-            rejected.append(Rejection(str(name), RejectionCode.UNKNOWN_FIELD, "not a goal field"))
+            # The unknown key is untrusted: never echo it back.
+            rejected.append(Rejection("?", RejectionCode.UNKNOWN_FIELD, "not a goal field"))
         elif name not in asked:
             rejected.append(Rejection(name, RejectionCode.NOT_ASKED, "this field is not missing"))
         else:
@@ -154,7 +175,8 @@ def apply_answers(
 def finalize(draft: DraftGoal, today: date) -> Goal:
     """Turn a complete draft into a formatted goal, keeping its id.
 
-    Raises :class:`ValidationFailedError` listing the gap codes while any gap remains.
+    Raises :class:`ValidationFailedError` listing the gap codes while any gap remains. ``notes`` and
+    provenance stay on the draft: the formatted ``Goal`` has no field for them.
     """
     report = analyze_gaps(draft, today)
     if not report.ready:
