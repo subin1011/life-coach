@@ -21,6 +21,10 @@ All user data lives under `LIFECOACH_DATA_DIR` (default `./userdata/`), which is
 Custom life domains: drop a JSON file in `userdata/domains/` (see
 `src/lifecoach/domains/builtin/career.json` for the shape).
 
+Setup guides: [connect an AI app](docs/CLIENT_SETUP.md) (local or remote server) and
+[deploy the remote server](docs/DEPLOYMENT.md); identity provider steps are in
+[docs/IDP_SETUP.md](docs/IDP_SETUP.md).
+
 See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) and the shared AI guidance in
 [AGENTS.md](AGENTS.md). [CLAUDE.md](CLAUDE.md) and `.github/copilot-instructions.md` are
 model-specific entry points to that shared guidance.
