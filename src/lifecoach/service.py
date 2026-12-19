@@ -119,7 +119,13 @@ class CoachService:
         """
         if not 1 <= count <= MAX_MILESTONES:
             raise ValidationFailedError([f"count must be between 1 and {MAX_MILESTONES}."])
-        goal = self._editable(goal_id)
+        goal = self._find(goal_id)
+        if goal.state is GoalState.ARCHIVED:
+            raise ConflictError(f"Goal '{goal_id}' is archived and can no longer be planned.")
+        if goal.state is not GoalState.FORMATTED:
+            raise GoalNotFormattedError(
+                f"Goal '{goal_id}' is {goal.state.value}, not formatted; format it first."
+            )
         return MilestonePlanOut(
             goal_id=goal.id, milestones=tuple(milestone_out(m) for m in milestones(goal, count))
         )

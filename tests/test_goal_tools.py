@@ -237,3 +237,10 @@ def test_plan_milestones_errors_for_missing_and_archived_goals(server: Any) -> N
     call(server, FULL, "archive_goal", {"goal_id": goal["id"]})
     conflict = _error(call(server, FULL, "plan_milestones", {"goal_id": goal["id"]}))
     assert conflict["code"] == "CONFLICT"
+
+
+def test_plan_milestones_works_for_a_paused_goal(server: Any) -> None:
+    goal = make(server)
+    call(server, FULL, "update_goal", {"goal_id": goal["id"], "status": "paused"})
+    paused = call(server, FULL, "plan_milestones", {"goal_id": goal["id"]})
+    assert paused.isError is False

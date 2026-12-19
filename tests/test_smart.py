@@ -29,10 +29,11 @@ def test_each_smart_violation_reported(goal, change, fragment):
     assert any(fragment in issue for issue in issues)
 
 
-def test_every_validate_goal_message_maps_to_a_dimension() -> None:
-    assert dimension_of("Time-bound: deadline must be in the future.") is Dimension.TIME_BOUND
-    assert dimension_of("Achievable: horizon over a year; split into smaller goals.") is (
-        Dimension.ACHIEVABLE
-    )
+def test_every_validate_goal_message_maps_to_a_dimension(goal):
+    bad = replace(goal, title=" ", unit=" ", target_value=goal.start_value, why=" ")
+    past = replace(goal, deadline=goal.start_date)
+    far = replace(goal, deadline=date(2030, 1, 1))
+    messages = [m for g in (bad, past, far) for m in validate_goal(g, TODAY)]
+    assert {dimension_of(m) for m in messages} == set(Dimension)
     with pytest.raises(ValueError, match="unlabelled"):
         dimension_of("Unlabelled problem")
