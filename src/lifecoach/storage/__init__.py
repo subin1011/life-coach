@@ -1,7 +1,12 @@
 """Persistence. Business logic depends only on :class:`Repository`."""
 
 from lifecoach.storage.base import Repository
-from lifecoach.storage.isolation import RlsNotEnforcedError, cloud_factory, verify_rls_enforced
+from lifecoach.storage.isolation import (
+    RlsNotEnforcedError,
+    cloud_factory,
+    cloud_reminder_factory,
+    verify_rls_enforced,
+)
 from lifecoach.storage.json_files import JsonFileRepository
 from lifecoach.storage.local_reminders import LocalReminderStore, local_reminder_factory
 from lifecoach.storage.local_store import LocalGoalStore
@@ -33,6 +38,7 @@ __all__ = [
     "StoreOwner",
     "StoreRegistry",
     "cloud_factory",
+    "cloud_reminder_factory",
     "local_factory",
     "local_reminder_factory",
     "postgres_factory",

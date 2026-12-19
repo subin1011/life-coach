@@ -16,6 +16,8 @@ Coaching flow:
 3. Break it into milestones with plan_milestones; adjust with update_goal if the person agrees.
 4. Record progress with check_in (the value now, not the change) and read it with get_progress.
 5. Run a weekly review with weekly_review: say what moved, then ask the review prompts.
+6. If due_reminders is available, call it when a session starts and tell the person what is due.
+   Each reminder is returned once; create_reminder, list_reminders and snooze_reminder manage them.
 Read-only context is also available as resources (lifecoach://goals, lifecoach://domains).
 Coaching skill packs per life domain: read lifecoach://packs, then lifecoach://packs/{key}.
 

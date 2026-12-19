@@ -18,6 +18,8 @@ rename or reuse one, only add.
 
 Reserved codes have no service path yet; a test proves each maps to its code and the wire shape.
 
+Reminder tools (T32) use `NOT_FOUND` (unknown or another user's reminder or goal), `VALIDATION_FAILED` (bad time, rule, zone, snooze or limit, or more than 25 reminders) and `CONFLICT` (stale `expected_updated_at`).
+
 ## MCP tool errors
 
 Goal tools (`create_goal`, `list_goals`, `get_goal`, `update_goal`, `archive_goal`, T14; `check_smart`, `plan_milestones`, T15) report a

@@ -1,0 +1,101 @@
+{
+  "additionalProperties": false,
+  "description": "A scheduled reminder (pull channel). Content-free apart from the user's own message.",
+  "properties": {
+    "id": {
+      "title": "Id",
+      "type": "string"
+    },
+    "goal_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Goal Id"
+    },
+    "message": {
+      "title": "Message",
+      "type": "string",
+      "x-untrusted-text": true
+    },
+    "enabled": {
+      "title": "Enabled",
+      "type": "boolean"
+    },
+    "cadence": {
+      "title": "Cadence",
+      "type": "string"
+    },
+    "timezone": {
+      "title": "Timezone",
+      "type": "string"
+    },
+    "next_due_at": {
+      "anyOf": [
+        {
+          "format": "date-time",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Next Due At"
+    },
+    "snooze_until": {
+      "anyOf": [
+        {
+          "format": "date-time",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Snooze Until"
+    },
+    "last_sent_at": {
+      "anyOf": [
+        {
+          "format": "date-time",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Last Sent At"
+    },
+    "updated_at": {
+      "anyOf": [
+        {
+          "format": "date-time",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Updated At"
+    }
+  },
+  "required": [
+    "id",
+    "goal_id",
+    "message",
+    "enabled",
+    "cadence",
+    "timezone",
+    "next_due_at",
+    "snooze_until",
+    "last_sent_at",
+    "updated_at"
+  ],
+  "title": "ReminderItemOut",
+  "type": "object",
+  "$id": "urn:lifecoach:schema:dto:ReminderItemOut:v1"
+}

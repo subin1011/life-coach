@@ -294,3 +294,23 @@ def test_a_non_canonical_id_is_stored_and_returned_canonically(
     saved = reminders.save_reminder(replace(make(), id=plain.hex))
     assert saved.id == str(plain)
     assert reminders.get_reminder(saved.id) == saved
+
+
+def test_user_timezone_reads_only_the_callers_row_and_falls_back_to_utc(
+    sessions: sessionmaker[Session],
+) -> None:
+    alice, bob = repo(sessions, "alice"), repo(sessions, "bob")
+    assert alice.user_timezone() == "UTC"
+    with sessions.begin() as session:
+        session.execute(
+            text("UPDATE users SET timezone = 'Asia/Kolkata' WHERE idp_subject = 'sub-alice'")
+        )
+    assert alice.user_timezone() == "Asia/Kolkata"
+    assert bob.user_timezone() == "UTC"
+    with sessions.begin() as session:
+        session.execute(
+            text("UPDATE users SET timezone = 'Mars/Base' WHERE idp_subject = 'sub-alice'")
+        )
+    assert alice.user_timezone() == "UTC"
+    missing = PostgresReminderRepository(sessions, uuid.uuid4())
+    assert missing.user_timezone() == "UTC"

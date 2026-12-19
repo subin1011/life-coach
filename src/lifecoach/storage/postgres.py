@@ -114,6 +114,7 @@ USERS = Table(
     _metadata,
     Column("id", Uuid, primary_key=True, server_default=func.gen_random_uuid()),
     Column("idp_subject", Text, nullable=False, unique=True),
+    Column("timezone", Text, nullable=False, server_default="UTC"),
 )
 
 AUDIT_LOG = Table(

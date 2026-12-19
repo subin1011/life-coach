@@ -213,6 +213,21 @@ ids, cadence, channel and the plain template, never goal text.
   paths; `get_reminder` raises. A corrupt file fails the call and is left untouched.
 - `LocalGoalStore.file_lock/read_file_rows/write_file_rows` only accept the allow-listed
   `reminders.json`, so they cannot rewrite `goals.json`.
+### Reminder tools and pull nudges (T32)
+
+`reminder_service.py` (use-cases) and `mcp/reminder_tools.py` (tools, scope `reminders:manage`):
+`create_reminder`, `list_reminders`, `update_reminder`, `snooze_reminder`, `delete_reminder`,
+`due_reminders`. Cloud store only (local reminders are T34); the local stdio server omits them.
+- Reminders made here use the `pull` channel; push channels need destinations (T33).
+- The cadence timezone defaults from `users.timezone` (UTC when missing or unknown). At most 25
+  reminders per user (best effort under concurrent creates). A reminder whose stored cadence no
+  longer parses stays hidden from lists (T31) and does not count toward the cap; delete it by id.
+- `due_reminders` *claims* what it returns (claim, then show): each due pull reminder is shown once
+  and moves to its next occurrence, so a lost response is not repeated; `list_reminders` shows
+  `next_due_at` and `last_sent_at`. A claim lost to a concurrent caller is skipped, never doubled.
+- `create_reminder` has no idempotency key; the cap bounds a retried create.
+- `update_reminder`: sending `frequency` rebuilds the rule from the sent fields; otherwise sent
+  fields merge over it. A rule or timezone change reschedules and ends a snooze.
 
 ## Observability and log redaction (T53)
 
