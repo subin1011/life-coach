@@ -12,7 +12,7 @@ from mcp.types import ToolAnnotations
 
 from lifecoach.auth.scopes import DATA_DELETE, DATA_EXPORT, requires_scope
 from lifecoach.dto import DataExportOut, DeletionOut
-from lifecoach.mcp.goal_tools import ServiceFactory, report_errors
+from lifecoach.mcp.goal_tools import ServiceFactory, SourceArg, report_errors
 from lifecoach.mcp.guardrails import Guardrails, erases_caller
 from lifecoach.mcp.server import add_tool
 
@@ -29,18 +29,18 @@ def register_data_tools(
 
     @requires_scope(DATA_EXPORT)
     @report_errors
-    def export_my_data() -> DataExportOut:
+    def export_my_data(source: SourceArg = None) -> DataExportOut:
         """Return a complete copy of the user's data: every goal (archived too) and check-in.
 
         The result is a versioned document (format "lifecoach.export.v1") the user can save as
         a file. Unfinished local drafts are included under drafts. Nothing is changed.
         """
-        return service_factory().export_data()
+        return service_factory(source).export_data()
 
     @erases_caller
     @requires_scope(DATA_DELETE)
     @report_errors
-    def delete_my_data(confirm: str) -> DeletionOut:
+    def delete_my_data(confirm: str, source: SourceArg = None) -> DeletionOut:
         """PERMANENTLY erase all of the user's goals, check-ins and drafts. This cannot be undone.
 
         Before calling this, offer export_my_data and get the user's explicit go-ahead in their
@@ -48,7 +48,7 @@ def register_data_tools(
         "DELETE ALL MY DATA", otherwise the call fails with VALIDATION_FAILED and nothing is
         erased. Returns how many items were removed. The user's sign-in account is not affected.
         """
-        return service_factory().delete_all_data(confirm)
+        return service_factory(source).delete_all_data(confirm)
 
     add_tool(server, export_my_data, annotations=_EXPORT, guardrails=guardrails)
     add_tool(server, delete_my_data, annotations=_ERASE, guardrails=guardrails)
