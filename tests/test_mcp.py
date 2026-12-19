@@ -108,6 +108,7 @@ def test_local_module_answers_initialize_and_tools_list_over_stdio(
         "check_in",
         "check_smart",
         "clear_source_preference",
+        "combined_progress",
         "create_goal",
         "create_reminder",
         "delete_my_data",
