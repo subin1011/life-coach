@@ -1,4 +1,5 @@
 import ast
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
 from datetime import date
 from pathlib import Path
@@ -18,6 +19,7 @@ from lifecoach.storage import (
     StoreKind,
     StoreRegistry,
     local_factory,
+    verified_once,
 )
 
 TODAY = date(2026, 1, 15)
@@ -167,3 +169,42 @@ def test_registry_validates_owner_before_any_factory_runs():
     with pytest.raises(ValidationFailedError):
         registry.get(StoreKind.CLOUD, Owner("../x"))
     assert calls == []
+
+
+def test_verified_once_checks_before_the_first_repository_and_then_never_again(
+    tmp_path: Path,
+) -> None:
+    calls: list[str] = []
+    factory = verified_once(local_factory(tmp_path), lambda: calls.append("verify"))
+    assert calls == []  # nothing runs at construction
+    factory(LocalOwner())
+    factory(LocalOwner())
+    assert calls == ["verify"]
+
+
+def test_verified_once_fails_closed_and_retries_until_the_check_passes(tmp_path: Path) -> None:
+    healthy = False
+
+    def verify() -> None:
+        if not healthy:
+            raise RuntimeError("not isolated")
+
+    factory = verified_once(local_factory(tmp_path), verify)
+    for _ in range(2):
+        with pytest.raises(RuntimeError, match="not isolated"):
+            factory(LocalOwner())
+    healthy = True
+    assert factory(LocalOwner()) is not None
+
+
+def test_verified_once_runs_the_check_once_under_concurrent_first_calls(tmp_path: Path) -> None:
+    count = 0
+
+    def verify() -> None:
+        nonlocal count
+        count += 1
+
+    factory = verified_once(local_factory(tmp_path), verify)
+    with ThreadPoolExecutor(8) as pool:
+        list(pool.map(lambda _: factory(LocalOwner()), range(32)))
+    assert count == 1

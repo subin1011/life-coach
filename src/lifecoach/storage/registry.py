@@ -12,6 +12,7 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from enum import Enum
 from pathlib import Path
+from threading import Lock
 from typing import Protocol
 
 from lifecoach.errors import StoreNotConfiguredError
@@ -54,6 +55,27 @@ def local_factory(root: Path) -> RepositoryFactory:
 
     def build(owner: StoreOwner) -> Repository:
         return JsonFileRepository(root, owner.user_id)
+
+    return build
+
+
+def verified_once(factory: RepositoryFactory, verify: Callable[[], None]) -> RepositoryFactory:
+    """Wrap ``factory`` so ``verify`` must pass before the first repository is handed out.
+
+    Fails closed and lazily: nothing is checked at construction (no connection at import or
+    startup), a failing ``verify`` raises on every call until it passes, and a pass is remembered so
+    the check runs once per process. Thread safe: concurrent first calls run ``verify`` once.
+    """
+    lock = Lock()
+    verified = False
+
+    def build(owner: StoreOwner) -> Repository:
+        nonlocal verified
+        with lock:
+            if not verified:
+                verify()
+                verified = True
+        return factory(owner)
 
     return build
 

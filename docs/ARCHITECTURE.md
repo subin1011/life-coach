@@ -89,7 +89,19 @@ PostgreSQL both run it unchanged.
   become user-editable.
 - **Ordering.** Goals come back in creation order (PostgreSQL orders by ULID id, which sorts by
   creation time to the millisecond; goals created in the same millisecond may swap). Check-ins come back by date, then arrival.
-- Enable the cloud store with `registry.register(StoreKind.CLOUD, postgres_factory(sessions))`.
+- Enable the cloud store with `registry.register(StoreKind.CLOUD, cloud_factory(sessions))`
+  (`create_app` does, for the goal tools of the remote server). `cloud_factory` is `postgres_factory` behind
+  `verify_rls_enforced`, which runs once on first use and fails closed with `RlsNotEnforcedError`
+  unless the app role cannot bypass RLS or own tables (directly or through role membership), the connection can switch to it, and every
+  table with a `user_id` column (and `users`) has forced RLS and a policy. A table added later
+  without policies therefore stops the cloud store instead of leaking. It is a structural check:
+  it does not judge what a policy allows, and tenant tables must be `public.*` with a `user_id`
+  column to be seen, so keep to that convention.
+- **Test matrix** (`tests/test_isolation.py`, needs `LIFECOACH_TEST_DATABASE_URL`): every RLS table
+  x select/update/delete/insert x owner, other user, stranger, unset and empty identity with no
+  WHERE filter; forged `user_id`s; a least-privilege login that cannot escape the app role;
+  Principal -> registry -> repository across two users on one pooled connection; and the guard.
+  Add a row for each new user-scoped table (reminders already, T31 builds on it).
 - Legacy local goals have no `updated_at`; they can be updated with a `None` token and get their
   first token on that write (so a `None`-token create over such a row cannot be told apart).
 - A user must already have a `users` row (provisioned by auth, T09/T10) before writing cloud data.
