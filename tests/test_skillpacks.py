@@ -264,7 +264,7 @@ def read_json(server: Any, uri: str) -> Any:
 def test_packs_are_public_resources_without_scopes_or_a_service(served: Any) -> None:
     listing = read_json(served, "lifecoach://packs")
     assert listing["notice"] == PACK_NOTICE
-    assert listing["packs"] == [
+    assert [p for p in listing["packs"] if p["key"] == "demo"] == [
         {
             "key": "demo",
             "title": "Demo pack",
@@ -281,7 +281,9 @@ def test_packs_are_public_resources_without_scopes_or_a_service(served: Any) -> 
 
 
 def test_default_server_serves_only_builtin_packs() -> None:
-    assert read_json(build_server(), "lifecoach://packs")["packs"] == []
+    keys = [p["key"] for p in read_json(build_server(), "lifecoach://packs")["packs"]]
+    assert keys == [p.key for p in PackRegistry().all()]
+    assert "career" in keys
 
 
 @pytest.mark.parametrize("key", ["nope", "Bad%20Key", "demo%0A"])

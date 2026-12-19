@@ -67,3 +67,10 @@ The screen errs towards caution: it matches several spellings (accents, invisibl
 separators, digit look-alikes) and will sometimes over-trigger ("kill them with kindness",
 "my dad was diagnosed years ago"). A standing domain note is dropped when a stricter finding in the
 same category already applies.
+
+## Built-in packs
+
+- `career` (T38): career goals, with SMART and OKR for goals, WOOP for obstacles, STAR for
+  interviews, plus skills, job search, pay and offers, networking and a weekly review. It points
+  to the `check_smart` and `safety_check` tools and says pay and legal topics need a qualified
+  professional.
