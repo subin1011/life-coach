@@ -38,7 +38,14 @@ class PackRegistry:
                 self._load(directory)
 
     def _load(self, root: Path) -> None:
-        entries = [p for p in sorted(root.iterdir()) if not p.name.startswith(".") and p.is_dir()]
+        try:
+            entries = [
+                p for p in sorted(root.iterdir()) if not p.name.startswith(".") and p.is_dir()
+            ]
+        except OSError:
+            self.problems.append(PackProblem(root.name[:80], "cannot list the packs directory"))
+            _log.warning("Cannot list skill pack directory %s", root.name)
+            return
         for path in entries[MAX_PACKS:]:
             self.problems.append(PackProblem(path.name[:80], f"more than {MAX_PACKS} packs"))
         for path in entries[:MAX_PACKS]:

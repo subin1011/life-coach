@@ -82,7 +82,9 @@ def _read_file(directory: Path, name: str, limit: int) -> str:
     """Read one regular file inside ``directory`` as UTF-8, at most ``limit`` bytes."""
     path = _checked_path(directory, name)
     try:
-        descriptor = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+        descriptor = os.open(
+            path, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0)
+        )
         with os.fdopen(descriptor, "rb") as handle:
             if not stat.S_ISREG(os.fstat(handle.fileno()).st_mode):
                 raise PackError(f"{name}: not a regular file")
@@ -106,8 +108,15 @@ def _reject_duplicates(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
 
 def _text(data: dict[str, Any], field: str, limit: int, where: str = MANIFEST) -> str:
     value = data.get(field)
-    if not isinstance(value, str) or not value.strip() or len(value) > limit:
-        raise PackError(f"{where}: {field} must be a non-empty string of at most {limit} chars")
+    if (
+        not isinstance(value, str)
+        or not value.strip()
+        or len(value) > limit
+        or not value.isprintable()
+    ):
+        raise PackError(
+            f"{where}: {field} must be a non-empty, single-line string of at most {limit} chars"
+        )
     return value
 
 
@@ -139,6 +148,11 @@ def _domains(value: Any) -> tuple[str, ...]:
     return domains
 
 
+def _require_unique(values: list[str], what: str) -> None:
+    if len(set(values)) != len(values):
+        raise PackError(f"{MANIFEST}: {what} must be unique")
+
+
 def _sections(directory: Path, value: Any) -> tuple[PackSection, ...]:
     if not isinstance(value, list) or not 1 <= len(value) <= MAX_SECTIONS:
         raise PackError(f"{MANIFEST}: sections must list 1 to {MAX_SECTIONS} sections")
@@ -157,8 +171,8 @@ def _sections(directory: Path, value: Any) -> tuple[PackSection, ...]:
         sections.append(
             PackSection(_key(item["id"], "section id"), _text(item, "title", MAX_TITLE, file), body)
         )
-    if len({s.id for s in sections}) != len(sections):
-        raise PackError(f"{MANIFEST}: section ids must be unique")
+    _require_unique([s.id for s in sections], "section ids")
+    _require_unique([item["file"] for item in value], "section files")
     if total > MAX_PACK_BYTES:
         raise PackError(f"pack text is larger than {MAX_PACK_BYTES} bytes")
     return tuple(sections)
@@ -173,7 +187,7 @@ def load_pack(directory: Path) -> SkillPack:
     if directory.is_symlink() or not directory.is_dir():
         raise PackError(f"{directory.name}: not a pack directory")
     data = _manifest(directory)
-    if data["schema_version"] != SCHEMA_VERSION or isinstance(data["schema_version"], bool):
+    if type(data["schema_version"]) is not int or data["schema_version"] != SCHEMA_VERSION:
         raise PackError(f"{MANIFEST}: schema_version must be {SCHEMA_VERSION}")
     key = _key(data["key"], "key")
     if key != directory.name:

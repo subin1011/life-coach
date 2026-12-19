@@ -58,6 +58,14 @@ def test_loads_a_valid_pack(tmp_path: Path) -> None:
     [
         {"schema_version": 2},
         {"schema_version": True},
+        {"schema_version": 1.0},
+        {"title": "A\nB"},
+        {
+            "sections": [
+                {"id": "a", "title": "A", "file": "intro.md"},
+                {"id": "b", "title": "B", "file": "intro.md"},
+            ]
+        },
         {"key": "Bad Key"},
         {"key": "other"},
         {"version": "1.2"},
@@ -198,6 +206,22 @@ def test_registry_overrides_and_reports_problems(
     assert registry.get("zzz") is None
     assert {p.pack for p in registry.problems} == {"broken", "zz2"}
     assert str(tmp_path) not in registry.problems[0].reason
+
+
+def test_registry_survives_an_unlistable_directory(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    (tmp_path / "packs").mkdir()
+    real = Path.iterdir
+
+    def broken(self: Path) -> Any:
+        if self.name == "packs":
+            raise PermissionError("denied")
+        return real(self)
+
+    monkeypatch.setattr(Path, "iterdir", broken)
+    registry = PackRegistry(tmp_path / "packs")
+    assert registry.problems[0].reason == "cannot list the packs directory"
 
 
 def test_registry_builtin_is_valid_and_user_dir_optional(tmp_path: Path) -> None:
