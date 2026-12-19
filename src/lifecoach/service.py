@@ -13,6 +13,7 @@ from pydantic import BaseModel
 from lifecoach.domains import DomainRegistry
 from lifecoach.dto import (
     EXPORT_FORMAT,
+    AccountabilityOut,
     CheckInOut,
     DataExportOut,
     DeletionOut,
@@ -35,6 +36,7 @@ from lifecoach.errors import (
     ValidationFailedError,
 )
 from lifecoach.frameworks import progress
+from lifecoach.frameworks.accountability import assess, message_for
 from lifecoach.frameworks.breakdown import milestones
 from lifecoach.frameworks.smart import dimension_of, validate_goal
 from lifecoach.idempotency import checked_key, fingerprint
@@ -309,6 +311,29 @@ class CoachService:
             streak_weeks=progress.streak_weeks(dates, today),
             reports=tuple(reports),
             prompts=tuple(prompts),
+        )
+
+    def accountability(self, domain: str | None = None) -> AccountabilityOut:
+        """Check-in status (on track, due, missed, lapsed or new), streak and fixed guidance.
+
+        Counts the same check-ins as :meth:`weekly_review`, so the two always agree. Fails with
+        NOT_FOUND for an unknown domain.
+        """
+        if domain is not None:
+            self._domain(domain)
+        counted = {
+            g.id
+            for g in self._repo.list_goals()
+            if g.state is GoalState.FORMATTED and domain in (None, g.domain)
+        }
+        dates = [c.on for c in self._repo.list_check_ins() if c.goal_id in counted]
+        result = assess(dates, self._today())
+        return AccountabilityOut(
+            status=result.status,
+            message=message_for(result.status),
+            streak_weeks=result.streak_weeks,
+            last_check_in_on=result.last_check_in_on,
+            weeks_since_check_in=result.weeks_since_check_in,
         )
 
     def export_data(self) -> DataExportOut:

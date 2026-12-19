@@ -18,11 +18,12 @@ from lifecoach.mcp.goal_tools import service_factory_for
 from lifecoach.mcp.server import unprotected_tools
 from lifecoach.storage import StoreKind, StoreRegistry
 
-TOOLS = {"check_in", "get_progress", "weekly_review"}
+TOOLS = {"check_in", "get_progress", "weekly_review", "accountability_status"}
 ARGS: dict[str, dict[str, Any]] = {
     "check_in": {"goal_id": "x", "value": 1},
     "get_progress": {"goal_id": "x"},
     "weekly_review": {},
+    "accountability_status": {},
 }
 
 
@@ -196,3 +197,19 @@ def test_weekly_review_without_goals_still_offers_prompts(server: Any) -> None:
 def test_unscoped_principal_is_denied_every_progress_tool(server: Any) -> None:
     for name in TOOLS:
         assert call(server, principal(), name, ARGS[name]).isError is True
+
+
+def test_accountability_status_reports_new_then_on_track(server: Any) -> None:
+    goal = make_goal(server)
+    fresh = call(server, FULL, "accountability_status").structuredContent
+    assert fresh["status"] == "new"
+    assert fresh["streak_weeks"] == 0
+    call(server, FULL, "check_in", {"goal_id": goal["id"], "value": 3})
+    today = call(server, FULL, "accountability_status").structuredContent
+    assert today["status"] == "on_track"
+    assert today["last_check_in_on"] == date.today().isoformat()
+    scoped = call(server, FULL, "accountability_status", {"domain": "career"}).structuredContent
+    assert scoped["status"] == "on_track"
+    assert error(call(server, FULL, "accountability_status", {"domain": "nope"}))["code"] == (
+        "NOT_FOUND"
+    )

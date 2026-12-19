@@ -54,7 +54,7 @@
     }
   },
   "additionalProperties": false,
-  "description": "Due reminders claimed by this call; empty when nothing is due.",
+  "description": "Due reminders claimed by this call; empty when nothing is due or the caps hold them back.",
   "properties": {
     "items": {
       "items": {
@@ -62,10 +62,16 @@
       },
       "title": "Items",
       "type": "array"
+    },
+    "held_back": {
+      "default": 0,
+      "title": "Held Back",
+      "type": "integer"
     }
   },
   "required": [
-    "items"
+    "items",
+    "held_back"
   ],
   "title": "NudgeListOut",
   "type": "object",

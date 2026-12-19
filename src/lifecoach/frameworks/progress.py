@@ -37,8 +37,8 @@ def pace(goal: Goal, current: float, today: date) -> Pace:
 
 def streak_weeks(check_in_dates: Iterable[date], today: date) -> int:
     """Consecutive ISO weeks with a check-in, ending this week or last week."""
-    weeks = {_week_index(d) for d in check_in_dates}
-    week = _week_index(today)
+    weeks = {week_index(d) for d in check_in_dates}
+    week = week_index(today)
     if week not in weeks:
         week -= 1
     count = 0
@@ -48,6 +48,6 @@ def streak_weeks(check_in_dates: Iterable[date], today: date) -> int:
     return count
 
 
-def _week_index(day: date) -> int:
+def week_index(day: date) -> int:
     """Monotonic week number (Monday-based) so weeks across years stay consecutive."""
     return (day.toordinal() - 1) // 7

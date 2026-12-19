@@ -1,0 +1,64 @@
+{
+  "$defs": {
+    "AccountabilityStatus": {
+      "description": "Where the person stands on weekly check-ins.",
+      "enum": [
+        "new",
+        "on_track",
+        "due",
+        "missed",
+        "lapsed"
+      ],
+      "title": "AccountabilityStatus",
+      "type": "string"
+    }
+  },
+  "additionalProperties": false,
+  "description": "Where the person stands on weekly check-ins, with fixed guidance for that status.",
+  "properties": {
+    "status": {
+      "$ref": "#/$defs/AccountabilityStatus"
+    },
+    "message": {
+      "title": "Message",
+      "type": "string"
+    },
+    "streak_weeks": {
+      "title": "Streak Weeks",
+      "type": "integer"
+    },
+    "last_check_in_on": {
+      "anyOf": [
+        {
+          "format": "date",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Last Check In On"
+    },
+    "weeks_since_check_in": {
+      "anyOf": [
+        {
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Weeks Since Check In"
+    }
+  },
+  "required": [
+    "status",
+    "message",
+    "streak_weeks",
+    "last_check_in_on",
+    "weeks_since_check_in"
+  ],
+  "title": "AccountabilityOut",
+  "type": "object",
+  "$id": "urn:lifecoach:schema:dto:AccountabilityOut:v1"
+}
