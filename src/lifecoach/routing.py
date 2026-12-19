@@ -110,7 +110,8 @@ class SourcePreferenceStore:
     def _invalid(self) -> ValidationFailedError:
         return ValidationFailedError(
             [
-                f"{PREFERENCES_FILE} in the data directory is invalid; delete it to reset the default source."
+                f"{PREFERENCES_FILE} in the data directory is invalid; "
+                "delete it to reset the default source."
             ]
         )
 
