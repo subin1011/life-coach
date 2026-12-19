@@ -79,7 +79,11 @@ class Repository(ABC):
 
     @abstractmethod
     def add_check_in(self, check_in: CheckIn) -> None:
-        """Append a check-in. Raises :class:`NotFoundError` when the goal does not exist."""
+        """Append a check-in. Raises :class:`NotFoundError` when the goal does not exist.
+
+        The local store also raises :class:`GoalNotFormattedError` for a draft; the service layer
+        gates on state for every store.
+        """
 
     @abstractmethod
     def list_check_ins(self, goal_id: str | None = None) -> list[CheckIn]:

@@ -40,8 +40,8 @@ from lifecoach.errors import (
     NotFoundError,
     ValidationFailedError,
 )
-from lifecoach.localfile import DraftGoal
-from lifecoach.models import CheckIn, Goal, GoalSource, GoalState, ModelValidationError
+from lifecoach.localfile import DRAFT_CONTENT_FIELDS, DraftGoal, validate_draft_goal
+from lifecoach.models import CheckIn, Goal, GoalSource, GoalState
 from lifecoach.storage.base import (
     Repository,
     check_version,
@@ -128,7 +128,7 @@ class LocalGoalStore(Repository):
         with self._locked():
             documents = {d.id: d for d in self._documents()}
             stored = documents.get(draft.id)
-            if stored is not None and stored.state is not GoalState.DRAFT:
+            if _is_formatted(stored):
                 raise ConflictError(
                     f"Goal '{draft.id}' is already formatted and cannot be a draft."
                 )
@@ -153,7 +153,8 @@ class LocalGoalStore(Repository):
 
     def _save(self, goal: Goal) -> Goal:
         documents = {d.id: d for d in self._documents()}
-        saved = self._stamp(goal, documents.get(goal.id), goal.updated_at)
+        stored = documents.get(goal.id)
+        saved = self._stamp(goal, stored, goal.updated_at)
         documents[goal.id] = saved
         self._write(GOALS_FILE, [d.to_dict() for d in documents.values()])
         return saved
@@ -188,7 +189,7 @@ class LocalGoalStore(Repository):
     @contextmanager
     def _locked(self) -> Iterator[None]:
         self._ensure_dir()
-        lock = FileLock(self._dir / ".lock", timeout=self._lock_timeout)
+        lock = FileLock(self._dir / ".lock", timeout=self._lock_timeout, mode=0o600)
         try:
             with lock:
                 yield
@@ -197,45 +198,72 @@ class LocalGoalStore(Repository):
 
     def _ensure_dir(self) -> None:
         self._dir.mkdir(mode=0o700, parents=True, exist_ok=True)
+        self._dir.chmod(0o700)  # also tightens a folder an older version created world-readable
 
     def _write(self, name: str, rows: list[dict[str, Any]]) -> None:
-        """Back up the current file, then replace it atomically. Caller holds the lock."""
+        """Replace the file atomically, then keep what it held as a backup. Caller holds the lock.
+
+        The previous contents are copied aside first and only rotated into the backups once the
+        new file is in place, so a failed write never pushes a good backup out.
+        """
         target = self._dir / name
-        payload = json.dumps(rows, indent=2)
         fd, tmp_name = tempfile.mkstemp(dir=self._dir, prefix=f".{name}.", suffix=".tmp")
         tmp = Path(tmp_name)
+        keep = self._dir / f".{name}.prev.tmp"
         try:
             with os.fdopen(fd, "w", encoding="utf-8") as handle:
-                handle.write(payload)
+                handle.write(json.dumps(rows, indent=2))
                 handle.flush()
                 os.fsync(handle.fileno())
-            self._rotate_backups(target)
+            had_previous = target.exists()
+            if had_previous:
+                shutil.copy2(target, keep)
             tmp.replace(target)
+            if had_previous:
+                self._rotate_backups(target, keep)
         finally:
             tmp.unlink(missing_ok=True)
+            keep.unlink(missing_ok=True)
 
-    def _rotate_backups(self, target: Path) -> None:
-        if not target.exists():
-            return
+    @staticmethod
+    def _rotate_backups(target: Path, newest: Path) -> None:
         for n in range(BACKUPS_KEPT - 1, 0, -1):
             older = target.with_name(f"{target.name}.bak.{n}")
             if older.exists():
                 older.replace(target.with_name(f"{target.name}.bak.{n + 1}"))
-        shutil.copy2(target, target.with_name(f"{target.name}.bak.1"))
+        newest.replace(target.with_name(f"{target.name}.bak.1"))
 
 
 def _parse(raw: dict[str, Any]) -> GoalDocument:
-    """Read one document: a :class:`Goal` when it is complete, else a :class:`DraftGoal`.
+    """Read one document by its ``state``.
 
-    Only an unfinished ``draft.v1`` document becomes a :class:`DraftGoal`. A complete goal that
-    merely has ``state="draft"`` stays a :class:`Goal`, which the service's draft gate expects.
-    Any other document that is not a valid goal raises :class:`ValidationFailedError`.
+    A ``draft`` document becomes a :class:`DraftGoal`, except a complete one with no draft-only
+    keys (``notes``, ``provenance``): that stays a :class:`Goal`, which the service's draft gate
+    expects. Every other document is a :class:`Goal`. A document that breaks its contract raises
+    :class:`ValidationFailedError`.
     """
+    if raw.get("state") == GoalState.DRAFT.value:
+        issues = validate_draft_goal(raw)
+        if issues:
+            raise ValidationFailedError(
+                [f"goal '{raw.get('id', '?')}': {i.message}" for i in issues]
+            )
+        if not _is_complete(raw):
+            return DraftGoal.from_dict(raw)
     try:
         return Goal.from_dict(raw)
-    except (KeyError, ModelValidationError) as error:
-        if raw.get("state") == GoalState.DRAFT.value:
-            return DraftGoal.from_dict(raw)
+    except (KeyError, ValueError, TypeError) as error:
         raise ValidationFailedError(
             [f"goal '{raw.get('id', '?')}' in {GOALS_FILE} is not valid: {error!s}"]
         ) from error
+
+
+def _is_formatted(stored: GoalDocument | None) -> bool:
+    return stored is not None and stored.state is not GoalState.DRAFT
+
+
+def _is_complete(raw: dict[str, Any]) -> bool:
+    """Whether a draft document holds every content field and nothing only a draft has."""
+    if "notes" in raw or "provenance" in raw:
+        return False
+    return all(raw.get(name) is not None for name in DRAFT_CONTENT_FIELDS)

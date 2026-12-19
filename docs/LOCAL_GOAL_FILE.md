@@ -97,7 +97,7 @@ first) and `.lock` the write lock.
   goal whose state is `draft` reads as a `Goal` and appears in both `list_goals()` and
   `list_drafts()`. `get(id)` returns either; test `state`, not the type (T25).
 - Saving a `Goal` over a draft id promotes it (same id, version-checked). A formatted goal can
-  not be saved back as a draft. Check-ins on a draft raise `GOAL_NOT_FORMATTED`.
+  not be saved back as a draft with `save_draft`. Check-ins on a draft raise `GOAL_NOT_FORMATTED`.
 
 ## Versioning
 
