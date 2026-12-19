@@ -226,5 +226,6 @@ def test_local_stdio_server_configures_logging(monkeypatch):
     monkeypatch.setattr(
         local, "build_server", lambda *a, **k: type("S", (), {"run": lambda *a, **k: None})()
     )
+    monkeypatch.setattr(local, "register_combined_tools", lambda *a, **k: None)
     local.main()
     assert calls == [Settings().log_level]
