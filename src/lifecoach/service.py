@@ -42,6 +42,7 @@ from lifecoach.storage import Repository
 from lifecoach.storage.base import Attempt, GoalQuery
 
 MILESTONE_COUNT = 4
+_CHECK_ID = "check-smart"  # placeholder id: check_smart stores nothing, so it takes none
 MAX_MILESTONES = 12
 MAX_NOTE_LENGTH = 2000
 _EDITABLE_STATUSES: Final = (GoalStatus.ACTIVE, GoalStatus.PAUSED)
@@ -120,7 +121,7 @@ class CoachService:
 
         Raises :class:`NotFoundError` for an unknown domain.
         """
-        issues = validate_goal(self._draft(spec, self._new_id()), self._today())
+        issues = validate_goal(self._draft(spec, _CHECK_ID), self._today())
         return SmartCheckOut(
             is_smart=not issues,
             issues=tuple(SmartIssueOut(dimension=dimension_of(i), message=i) for i in issues),
@@ -240,7 +241,7 @@ class CoachService:
             key,
             {"goal_id": goal_id, "value": float(value), "note": note},
             CheckInOut,
-            lambda repo, attempt: self._record(repo, goal_id, value, note, key, attempt.resumed),
+            lambda repo, attempt: self._record(repo, goal_id, value, note, key),
         )
 
     def progress(self, goal_id: str) -> ProgressOut:
@@ -333,14 +334,14 @@ class CoachService:
         value: float,
         note: str,
         key: str | None,
-        resumed: bool,
     ) -> CheckInOut:
         """Store the check-in and, when the target is reached, mark the goal done.
 
-        A resumed attempt first looks for the check-in its predecessor stored under ``key``.
+        With a ``key``, first looks for a check-in an earlier attempt stored under it (a retry after
+        a failure past the write must not duplicate it).
         """
         goal = _get(repo, goal_id)
-        entry = _stored_check_in(repo, goal_id, key) if resumed else None
+        entry = _stored_check_in(repo, goal_id, key)
         if entry is None:
             _ensure_open(goal)
             entry = CheckIn(goal_id, self._today(), value, note, key)
@@ -450,5 +451,7 @@ def _reached(goal: Goal, value: float) -> bool:
 
 
 def _stored_check_in(repo: Repository, goal_id: str, key: str | None) -> CheckIn | None:
-    """The check-in an earlier attempt stored under ``key``, if any."""
+    """The check-in an earlier attempt stored under ``key``, if any (never without a key)."""
+    if key is None:
+        return None
     return next((c for c in repo.list_check_ins(goal_id) if c.idempotency_key == key), None)

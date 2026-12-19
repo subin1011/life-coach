@@ -34,6 +34,9 @@ def _raw(text: bytes) -> str:
         _raw(b"\xff\xfe"),  # not UTF-8
         _raw(b"x" * 129),  # too long to be an id
         "v1.Zw==Zw",  # padding in the middle
+        "v1.Zh",  # non-canonical: trailing bits set, decodes to the same id as "v1.Zg"
+        _raw(b"ab\x00cd"),  # NUL byte: not a printable id
+        _raw(b"ab\ncd"),  # control character
     ],
 )
 def test_a_malformed_cursor_is_a_validation_failure(cursor):

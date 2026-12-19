@@ -36,7 +36,9 @@ def decode_cursor(cursor: str) -> str:
         ).decode("utf-8")
     except (binascii.Error, UnicodeDecodeError):
         raise problem from None
-    if not 0 < len(last_id) <= _MAX_ID_LENGTH:
+    if not 0 < len(last_id) <= _MAX_ID_LENGTH or not last_id.isprintable():
+        raise problem
+    if encode_cursor(last_id) != cursor:  # reject non-canonical encodings of the same id
         raise problem
     return last_id
 

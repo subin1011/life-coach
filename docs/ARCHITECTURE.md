@@ -140,13 +140,17 @@ PostgreSQL both run it unchanged.
     `(user_id, tool, key)`; a concurrent caller waits, then reads the winner's response), runs the
     operation (the check-in insert, the done-mark and the goal insert all go through the same
     transaction), and stores the response. Exactly one write, atomically.
-  - *File store:* single-process and unlocked, as for every write in that store. It reserves the key
+  - A failure that is not a `CoachError` (a bug, a crash) leaves the key reserved without a
+    response; a retry with the same arguments resumes it, but one with different arguments gets
+    `CONFLICT`. Stored responses are re-validated against the output model on replay.
+  - *File store:* each write is file-locked; `run_idempotent` is additionally serialized per store
+    object by an in-process lock, so a same-key retry during an in-flight call waits and replays
+    its response. A check-in carrying the key is always looked up before writing. It reserves the key
     in `idempotency.json` (fingerprint and, for `create_goal`, the pre-allocated goal id), writes the
     goal or check-in, then stores the response. A crash in between leaves a reservation that the
     next call resumes: the goal id is reused (an existing goal with it counts as done) and a
     check-in is found by the `idempotency_key` stored on it (also a column on `check_ins`), so
-    neither a duplicate nor a lost record results. Two racing processes or threads are not
-    protected.
+    neither a duplicate nor a lost record results. Two racing *processes* are not protected.
   - Retention: keys are never purged yet; `created_at` makes a later purge job possible.
   - `idempotentHint` stays `false` on both tools because deduplication only applies when the client
     sends a key.

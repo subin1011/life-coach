@@ -8,8 +8,9 @@ JSON response that was returned, written in the same transaction as the operatio
 Rows are kept (``created_at`` allows a later purge job); the app role may read, claim and complete
 a key but never delete one. ``goals_user_id_c_idx`` serves keyset paging, which orders by
 ``id COLLATE "C"`` to match the file store's code-point order whatever the database collation.
-Everything here is additive and online-safe: a new table, a nullable column (no rewrite) and an
-index on a small table. ``downgrade`` drops it all; stored keys are lost, so a retry after a
+Everything here is additive: a new table, a nullable column (no rewrite) and a plain
+``CREATE INDEX`` (not ``CONCURRENTLY``), which blocks writes to ``goals`` while it builds, so
+apply it in a quiet window on a large table. ``downgrade`` drops it all; stored keys are lost, so a retry after a
 downgrade is not deduplicated.
 """
 

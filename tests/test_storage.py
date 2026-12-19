@@ -1,6 +1,6 @@
 import json
 from dataclasses import replace
-from datetime import date
+from datetime import date, datetime, timezone
 
 import pytest
 
@@ -137,3 +137,15 @@ def test_check_ins_without_a_key_keep_their_legacy_shape(tmp_path, goal):
     rows = json.loads((tmp_path / "users" / "local" / "checkins.json").read_text("utf-8"))
     assert ["idempotency_key" in row for row in rows] == [False, True]
     assert [c.idempotency_key for c in repo.list_check_ins()] == [None, "k1"]
+
+
+def test_created_at_is_stamped_at_reservation_and_kept_on_completion(tmp_path):
+    times = iter(datetime(2026, 1, 1, 0, 0, n, tzinfo=timezone.utc) for n in range(10))
+    repo = JsonFileRepository(tmp_path, clock=lambda: next(times))
+    seen = []
+    repo.run_idempotent(
+        "create_goal", "k1", "fp", lambda unit, attempt: seen.extend(_keys(tmp_path)) or {"a": 1}
+    )
+    (reserved,) = seen
+    (done,) = _keys(tmp_path)
+    assert done["created_at"] == reserved["created_at"]

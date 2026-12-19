@@ -26,6 +26,7 @@ import json
 import os
 import shutil
 import tempfile
+import threading
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from dataclasses import replace
@@ -87,6 +88,7 @@ class LocalGoalStore(Repository):
         self._dir = root / "users" / user_id
         self._clock = clock
         self._lock_timeout = lock_timeout
+        self._idempotent_lock = threading.RLock()
 
     # -- Repository port -------------------------------------------------------------------
 
@@ -123,15 +125,35 @@ class LocalGoalStore(Repository):
     ) -> dict[str, Any]:
         """Reserve the key, run ``operation``, then store its response (in that order).
 
-        Each step is its own locked write; the operation runs outside the lock because it takes
-        it itself. A crash after the reservation leaves a record without a response; the next
-        call with the same key and fingerprint resumes with the reserved ``ref`` and
-        ``Attempt.resumed``. A failed operation (a :class:`CoachError`) releases the reservation.
-        Two racing calls with one key are only guarded within the reservation step.
+        Each step is its own locked write; the operation runs outside the file lock because it
+        takes it itself. The whole sequence is serialized per store object by an in-process lock
+        (separate from the file lock, so no deadlock), so a retry arriving while the first call is
+        in flight waits for it and replays its response. Racing *processes* are only guarded
+        within the reservation step. A crash after the reservation leaves a record without a
+        response; the next call with the same key and fingerprint resumes with the reserved
+        ``ref`` and ``Attempt.resumed``. A failed operation (a :class:`CoachError`) releases the
+        reservation.
         """
+        with self._idempotent_lock:
+            return self._run_idempotent(tool, key, fingerprint, operation, ref)
+
+    def _run_idempotent(
+        self,
+        tool: str,
+        key: str,
+        fingerprint: str,
+        operation: IdempotentOperation,
+        ref: str | None,
+    ) -> dict[str, Any]:
         record = self._key_record(tool, key)
         if record is None:
-            record = {"tool": tool, "key": key, "fingerprint": fingerprint, "ref": ref}
+            record = {
+                "created_at": self._clock().isoformat(),
+                "tool": tool,
+                "key": key,
+                "fingerprint": fingerprint,
+                "ref": ref,
+            }
             self._save_key_record(record)
             attempt = Attempt(ref=ref)
         else:
@@ -181,7 +203,10 @@ class LocalGoalStore(Repository):
             self._write(IDEMPOTENCY_FILE, rows)
 
     def _save_key_record(self, record: dict[str, Any]) -> None:
-        """Insert or replace the record for its ``(tool, key)``, keeping ``created_at``."""
+        """Insert or replace the record for its ``(tool, key)``.
+
+        ``created_at`` comes from the reservation; a legacy record without one is stamped now.
+        """
         stamped = {"created_at": self._clock().isoformat(), **record}
         with self._locked():
             rows = [

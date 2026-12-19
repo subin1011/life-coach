@@ -1,6 +1,6 @@
 """Idempotency-key validation and fingerprints."""
 
-from datetime import date
+from datetime import date, datetime
 
 import pytest
 
@@ -36,4 +36,13 @@ def test_a_fingerprint_changes_with_the_arguments(other):
 
 def test_a_fingerprint_rejects_values_it_cannot_canonicalise():
     with pytest.raises(TypeError):
+        fingerprint({"a": object()})
+
+
+def test_a_fingerprint_accepts_dates_and_datetimes():
+    assert fingerprint({"a": datetime(2026, 1, 2, 3)}) != fingerprint({"a": date(2026, 1, 2)})
+
+
+def test_the_fingerprint_error_names_the_offending_type():
+    with pytest.raises(TypeError, match="object"):
         fingerprint({"a": object()})

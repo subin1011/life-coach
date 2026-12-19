@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import threading
 from dataclasses import replace
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
@@ -524,3 +525,56 @@ def test_a_goal_without_a_version_conflicts_with_any_expected_version(
         service.update_goal(
             legacy.id, GoalChanges(title="x"), datetime(2026, 1, 1, tzinfo=timezone.utc)
         )
+
+
+def test_a_check_in_whose_done_mark_conflicts_is_not_duplicated_on_retry(
+    service: CoachService, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    goal = service.add_goal(spec(target_value=5))
+    real = service._mark_done
+
+    def failing(repo, goal):  # type: ignore[no-untyped-def]
+        raise ConflictError("lost the race")
+
+    monkeypatch.setattr(service, "_mark_done", failing)
+    with pytest.raises(ConflictError):
+        service.check_in(goal.id, 5, idempotency_key="c-1")  # stored, then the done-mark fails
+    monkeypatch.setattr(service, "_mark_done", real)
+    service.check_in(goal.id, 5, idempotency_key="c-1")
+    assert [c.value for c in service._repo.list_check_ins()] == [5.0]
+    assert service.get_goal(goal.id).status is GoalStatus.DONE
+
+
+def test_unkeyed_check_ins_never_match_each_other(service: CoachService) -> None:
+    goal = service.add_goal(spec())
+    service.check_in(goal.id, 1)
+    service.check_in(goal.id, 2)
+    assert len(service._repo.list_check_ins()) == 2
+
+
+def test_a_same_key_retry_during_an_in_flight_call_waits_and_replays(tmp_path: Path) -> None:
+    repo = JsonFileRepository(tmp_path)
+    started, release = threading.Event(), threading.Event()
+    runs: list[int] = []
+
+    def slow(unit, attempt):  # type: ignore[no-untyped-def]
+        runs.append(1)
+        started.set()
+        release.wait(5)
+        return {"v": 1}
+
+    results: list[dict] = []
+    first = threading.Thread(
+        target=lambda: results.append(repo.run_idempotent("t", "k", "fp", slow))
+    )
+    first.start()
+    assert started.wait(5)
+    second = threading.Thread(
+        target=lambda: results.append(repo.run_idempotent("t", "k", "fp", slow))
+    )
+    second.start()
+    release.set()
+    first.join(5)
+    second.join(5)
+    assert runs == [1]
+    assert results == [{"v": 1}, {"v": 1}]

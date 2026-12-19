@@ -11,7 +11,7 @@ from __future__ import annotations
 import hashlib
 import json
 import re
-from datetime import date
+from datetime import date, datetime
 from typing import Any
 
 from lifecoach.errors import ValidationFailedError
@@ -30,6 +30,15 @@ def checked_key(key: str | None) -> str | None:
 
 
 def fingerprint(args: dict[str, Any]) -> str:
-    """Hash of the canonical JSON of ``args`` (dates must be ``date`` or JSON primitives)."""
-    canonical = json.dumps(args, sort_keys=True, separators=(",", ":"), default=date.isoformat)
+    """Hash of the canonical JSON of ``args`` (dates must be ``date`` or JSON primitives).
+
+    Raises :class:`TypeError` naming the type for any other value.
+    """
+    canonical = json.dumps(args, sort_keys=True, separators=(",", ":"), default=_json_default)
     return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+
+
+def _json_default(value: object) -> str:
+    if isinstance(value, date | datetime):
+        return value.isoformat()
+    raise TypeError(f"cannot fingerprint a value of type {type(value).__name__}")
