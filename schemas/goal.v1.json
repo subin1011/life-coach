@@ -1,0 +1,126 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:lifecoach:schema:goal:v1",
+  "title": "Formatted goal",
+  "description": "Structural contract. validate_formatted_goal is a strict superset: it also rejects impossible calendar dates, target equal to start, deadline not after start and milestones outside the start..deadline window.",
+  "type": "object",
+  "properties": {
+    "id": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "\\S"
+    },
+    "domain": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "\\S"
+    },
+    "title": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "\\S"
+    },
+    "unit": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "\\S"
+    },
+    "start_value": {
+      "type": "number"
+    },
+    "target_value": {
+      "type": "number"
+    },
+    "start_date": {
+      "type": "string",
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+    },
+    "deadline": {
+      "type": "string",
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+    },
+    "why": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "\\S"
+    },
+    "status": {
+      "enum": [
+        "active",
+        "done",
+        "paused"
+      ]
+    },
+    "source": {
+      "enum": [
+        "cloud",
+        "local"
+      ]
+    },
+    "state": {
+      "enum": [
+        "draft",
+        "formatted",
+        "archived"
+      ]
+    },
+    "schema_version": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 1
+    },
+    "origin_id": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "minLength": 1
+    },
+    "updated_at": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "date-time"
+    },
+    "milestones": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "on": {
+            "type": "string",
+            "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+          },
+          "value": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "on",
+          "value"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "review_cadence": {
+      "enum": [
+        "weekly",
+        "biweekly",
+        "monthly"
+      ]
+    }
+  },
+  "required": [
+    "id",
+    "domain",
+    "title",
+    "unit",
+    "start_value",
+    "target_value",
+    "start_date",
+    "deadline",
+    "why"
+  ],
+  "additionalProperties": false
+}

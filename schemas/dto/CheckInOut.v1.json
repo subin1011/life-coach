@@ -1,0 +1,33 @@
+{
+  "additionalProperties": false,
+  "description": "A recorded progress measurement.",
+  "properties": {
+    "goal_id": {
+      "title": "Goal Id",
+      "type": "string"
+    },
+    "on": {
+      "format": "date",
+      "title": "On",
+      "type": "string"
+    },
+    "value": {
+      "title": "Value",
+      "type": "number"
+    },
+    "note": {
+      "title": "Note",
+      "type": "string",
+      "x-untrusted-text": true
+    }
+  },
+  "required": [
+    "goal_id",
+    "on",
+    "value",
+    "note"
+  ],
+  "title": "CheckInOut",
+  "type": "object",
+  "$id": "urn:lifecoach:schema:dto:CheckInOut:v1"
+}

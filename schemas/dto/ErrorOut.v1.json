@@ -1,0 +1,46 @@
+{
+  "$defs": {
+    "ErrorCode": {
+      "description": "Stable machine codes for failed use-cases (documented in docs/ERRORS.md).",
+      "enum": [
+        "GOAL_NOT_FORMATTED",
+        "NOT_FOUND",
+        "FORBIDDEN",
+        "VALIDATION_FAILED",
+        "RATE_LIMITED",
+        "CONFLICT",
+        "UNAUTHENTICATED",
+        "STORE_NOT_CONFIGURED"
+      ],
+      "title": "ErrorCode",
+      "type": "string"
+    }
+  },
+  "additionalProperties": false,
+  "description": "The one error shape: a stable code, a human message and optional details.",
+  "properties": {
+    "code": {
+      "$ref": "#/$defs/ErrorCode"
+    },
+    "message": {
+      "title": "Message",
+      "type": "string"
+    },
+    "issues": {
+      "default": [],
+      "items": {
+        "type": "string"
+      },
+      "title": "Issues",
+      "type": "array"
+    }
+  },
+  "required": [
+    "code",
+    "message",
+    "issues"
+  ],
+  "title": "ErrorOut",
+  "type": "object",
+  "$id": "urn:lifecoach:schema:dto:ErrorOut:v1"
+}

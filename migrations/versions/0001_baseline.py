@@ -1,4 +1,4 @@
-"""Baseline: users, domains, goals, check_ins (from db/schema.sql).
+"""Baseline: users, domains, goals, check_ins (frozen in migrations/sql/0001_baseline.sql).
 
 Revision ID: 0001
 Revises:
@@ -12,7 +12,7 @@ down_revision = None
 branch_labels = None
 depends_on = None
 
-SCHEMA = Path(__file__).resolve().parents[2] / "db" / "schema.sql"
+SCHEMA = Path(__file__).resolve().parents[1] / "sql" / "0001_baseline.sql"
 
 
 def upgrade() -> None:

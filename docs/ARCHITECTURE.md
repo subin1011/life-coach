@@ -5,8 +5,12 @@ src/lifecoach/
   models.py        pure dataclasses (Goal, CheckIn, Domain, Milestone)
   domains/         DomainRegistry + builtin/*.json  (add a life area = add a JSON file)
   frameworks/      deterministic coaching logic: smart.py, breakdown.py, progress.py
-  storage/         Repository (port) + JsonFileRepository (adapter); Postgres adapter later
+  storage/         Repository (port) + LocalGoalStore (files) and PostgresRepository (adapters)
+                   StoreRegistry.get(StoreKind, owner) -> user-scoped Repository; the service
+                   only ever receives a repository. Unconfigured store -> STORE_NOT_CONFIGURED
+  ids.py           ULID goal ids (globally unique, so cross-store copies cannot collide)
   service.py       CoachService use-cases; time and ids injected for determinism
+  dto.py           pydantic output DTOs (the MCP outputSchema); errors.py: stable error codes
   cli.py           thin argparse front end
 db/schema.sql      target Postgres schema (multi-tenant, user_id on every table)
 userdata/          ALL user data. git-ignored.
@@ -23,13 +27,135 @@ userdata/          ALL user data. git-ignored.
   goals, notes or check-ins in code, tests, docs or fixtures (use `tmp_path` and synthetic data).
 
 ## Path to a product
+Decisions are recorded in [docs/adr](adr/README.md).
+
 1. Local CLI + JSON files (now).
-2. `PostgresRepository` against `db/schema.sql`, user_id from auth.
+2. `PostgresRepository` (done, T08) against `db/schema.sql`; user_id comes from the request `Principal` (T09, `lifecoach.auth`).
 3. API layer (e.g. FastAPI) over `CoachService`; web/mobile or installable app (TBD).
-4. Support AI coding and coaching harnesses through shared `AGENTS.md` guidance, with
+4. MCP: a remote cloud coach (OAuth, Postgres) and a local stdio server (file store plus
+   formatter), sharing one server factory. The remote `/mcp` endpoint validates bearer JWTs from an
+   external IdP (`auth/oauth.py`, keys via `auth/jwks.py`); the verified subject maps to a `users` row
+   (`PostgresUserDirectory`) and a `Principal`. Fails closed without OAuth settings. Each tool declares
+   its required scope (`auth/scopes.py`, `@requires_scope`), checked on the token's principal per call;
+   see [IdP setup](IDP_SETUP.md). Tools: goals (`mcp/goal_tools.py`, T14) and progress
+   (`check_in`, `get_progress`, `weekly_review` in `mcp/progress_tools.py`, T16; scopes `progress:read`/`progress:write`).
+   Resources (`mcp/resources.py`, T17): `lifecoach://domains`, `lifecoach://goals`,
+   `lifecoach://goals/{goal_id}` (`goals:read`), `lifecoach://progress/{goal_id}` (`progress:read`)
+   and the public `lifecoach://guide/smart`. Prompts (`mcp/prompts.py`): `set_goal`, `check_in`,
+   `weekly_review`, `break_down_goal`; they name tools and embed no user data, so they are public.
+   The server `instructions` (`mcp/guidance.py`) describe the coaching flow. Every tool, resource
+   and prompt must declare its authorization (`unprotected_surfaces` is empty, checked at startup).
+   See [ADR-0001](adr/0001-two-mcp-servers.md),
+   [ADR-0002](adr/0002-login-required-local-data.md),
+   [ADR-0003](adr/0003-formatter-never-calls-an-llm.md) and
+   [ADR-0004](adr/0004-multi-store-model.md).
+5. Support AI coding and coaching harnesses through shared `AGENTS.md` guidance, with
    model-specific entry points and the CLI/service as the tool surface.
 
 ## Adding a life domain
 1. Create `src/lifecoach/domains/builtin/<key>.json` (or `userdata/domains/<key>.json` for private).
 2. Add a coaching skill under `.claude/skills/` if the domain needs special guidance.
 3. Add domain-specific deterministic logic under `frameworks/` with tests.
+
+## Formatted-goal contract
+
+`schemas/goal.v1.json` is the one authoritative JSON Schema (draft 2020-12) for a formatted goal:
+the `Goal` fields plus two contract-level extras, `milestones` (`[{on, value}]`) and
+`review_cadence` (`weekly|biweekly|monthly`). It is generated from the model by `make schemas`
+and a drift test fails if the committed file and the model diverge. `validate_formatted_goal`
+(`frameworks/smart.py`) checks a payload in pure Python and returns `Issue(code, pointer, message)`
+items with stable codes (`MISSING_TARGET`, `NO_DEADLINE`, ...) and RFC 6901 pointers. Rules that
+need a clock (deadline in the future, horizon length) stay in `validate_goal`.
+
+Local files may also hold an unfinished `draft`; see [LOCAL_GOAL_FILE.md](LOCAL_GOAL_FILE.md)
+for the file spec (`schemas/goal.draft.v1.json`, `validate_draft_goal`, `parse_goal_file`).
+
+## Outputs and errors
+
+Every `CoachService` use-case returns a DTO from `dto.py` and signals failure with a
+`CoachError` subclass carrying a stable `ErrorCode`. See [ERRORS.md](ERRORS.md).
+
+## Repository contract (T08)
+
+`tests/storage_contract.py` is the behavioural spec for every `Repository`; the file store and
+PostgreSQL both run it unchanged.
+
+- **Optimistic concurrency.** `Goal.updated_at` is the version token. `save_goal` returns the goal
+  as stored with a new, strictly greater `updated_at`. Pass back the goal you read to update it;
+  `updated_at=None` creates. A stale token, or creating an id that is taken, raises `CONFLICT`;
+  updating a goal that does not exist raises `NOT_FOUND`.
+- **Provenance.** Each store stamps its own `source` (`cloud` for PostgreSQL, `local` for files).
+- **Isolation.** `PostgresRepository` runs every call in one transaction that switches to the
+  non-owner `lifecoach_app` role and sets `app.user_id` locally, so RLS applies even on an owner
+  connection. A goal id is globally unique, and a clash with another user's id is indistinguishable
+  from a clash with your own.
+- **Milestones are derived, not stored.** They are a pure function of the goal
+  (`frameworks.breakdown.milestones`); a table would be a second source of truth that could drift
+  from the goal's dates, and the file store has no equivalent. Add persistence only if milestones
+  become user-editable.
+- **Ordering.** Goals come back in creation order (PostgreSQL orders by ULID id, which sorts by
+  creation time to the millisecond; goals created in the same millisecond may swap). Check-ins come back by date, then arrival.
+- Enable the cloud store with `registry.register(StoreKind.CLOUD, cloud_factory(sessions))`
+  (`create_app` does, for the goal tools of the remote server). `cloud_factory` is `postgres_factory` behind
+  `verify_rls_enforced`, which runs once on first use and fails closed with `RlsNotEnforcedError`
+  unless the app role cannot bypass RLS or own tables (directly or through role membership), the connection can switch to it, and every
+  table with a `user_id` column (and `users`) has forced RLS and a policy. A table added later
+  without policies therefore stops the cloud store instead of leaking. It is a structural check:
+  it does not judge what a policy allows, and tenant tables must be `public.*` with a `user_id`
+  column to be seen, so keep to that convention.
+- **Test matrix** (`tests/test_isolation.py`, needs `LIFECOACH_TEST_DATABASE_URL`): every RLS table
+  x select/update/delete/insert x owner, other user, stranger, unset and empty identity with no
+  WHERE filter; forged `user_id`s; a least-privilege login that cannot escape the app role;
+  Principal -> registry -> repository across two users on one pooled connection; and the guard.
+  Add a row for each new user-scoped table (reminders already, T31 builds on it).
+- Legacy local goals have no `updated_at`; they can be updated with a `None` token and get their
+  first token on that write (so a `None`-token create over such a row cannot be told apart).
+- A user must already have a `users` row (provisioned by auth, T09/T10) before writing cloud data.
+
+## Lookups, paging and idempotency (T18)
+
+- **Single goal.** `Repository.get_goal(goal_id)` is a primary-key plus owner lookup in PostgreSQL
+  and one id match in the file store. `CoachService` uses it for every by-id use-case; only the
+  weekly review and reports still call `list_goals()`.
+- **Paging.** `list_goals` takes `limit` (1..100, default 50) and an opaque `cursor`, and returns
+  `next_cursor` (`None` on the last page). The service builds a frozen `GoalQuery` (status, domain,
+  include_archived, `after`, `limit`) and calls `Repository.query_goals`, which filters in the
+  store and sorts by id explicitly: PostgreSQL runs
+  `WHERE ... AND id COLLATE "C" > :after ORDER BY id COLLATE "C" LIMIT :limit + 1` (index
+  `goals_user_id_c_idx`), the file store sorts in Python; both are code-point order. The cursor is
+  `v1.` plus url-safe base64 of the last id: a bookmark, not a token, so it carries no user data and
+  does not require a ULID (legacy 8-hex ids exist). Clients repeat the same filters on every page.
+  Keyset paging is stable under concurrent inserts only for ids that sort after the cursor; a goal
+  whose id sorts before it is not revisited.
+- **Idempotency keys.** `create_goal` and `check_in` accept an optional `idempotency_key`
+  (1-128 of `A-Za-z0-9_.:-`). The scope is user, store and tool. The service fingerprints the
+  tool's validated arguments (SHA-256 of canonical JSON: sorted keys, ISO dates, float values,
+  `goal_id` included for `check_in`, never the key) and calls the single port operation
+  `Repository.run_idempotent(tool, key, fingerprint, operation, ref)`. The same key and
+  fingerprint returns the originally stored response and writes nothing, even if the goal changed
+  since; the same key with other arguments is `CONFLICT`. A call that fails (validation, not found,
+  conflict) does not consume its key. Replays skip the goal-state checks on purpose: the first call
+  already passed them.
+  - *PostgreSQL:* one transaction inserts the `idempotency_keys` row (`ON CONFLICT DO NOTHING` on
+    `(user_id, tool, key)`; a concurrent caller waits, then reads the winner's response), runs the
+    operation (the check-in insert, the done-mark and the goal insert all go through the same
+    transaction), and stores the response. Exactly one write, atomically.
+  - A failure that is not a `CoachError` (a bug, a crash) leaves the key reserved without a
+    response; a retry with the same arguments resumes it, but one with different arguments gets
+    `CONFLICT`. Stored responses are re-validated against the output model on replay.
+  - *File store:* each write is file-locked; `run_idempotent` is additionally serialized per store
+    object by an in-process lock, so a same-key retry during an in-flight call waits and replays
+    its response. A check-in carrying the key is always looked up before writing. It reserves the key
+    in `idempotency.json` (fingerprint and, for `create_goal`, the pre-allocated goal id), writes the
+    goal or check-in, then stores the response. A crash in between leaves a reservation that the
+    next call resumes: the goal id is reused (an existing goal with it counts as done) and a
+    check-in is found by the `idempotency_key` stored on it (also a column on `check_ins`), so
+    neither a duplicate nor a lost record results. Two racing *processes* are not protected.
+  - Retention: keys are never purged yet; `created_at` makes a later purge job possible.
+  - `idempotentHint` stays `false` on both tools because deduplication only applies when the client
+    sends a key.
+- **Optimistic concurrency for clients.** `GoalOut.updated_at` is the version. `update_goal` and
+  `archive_goal` take `expected_updated_at` (timezone required); the service compares it with the
+  version it just read (after not found, archived and draft checks, before SMART validation) and
+  raises `CONFLICT` without writing. `save_goal` still enforces the version atomically. Archiving
+  an already archived goal stays idempotent and ignores the value.

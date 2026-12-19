@@ -50,3 +50,56 @@ def test_get_settings_is_cached_and_reads_env(monkeypatch: pytest.MonkeyPatch) -
     with pytest.raises(EnvironmentNotEnabledError):
         get_settings()
     get_settings.cache_clear()
+
+
+def test_local_user_id_defaults_and_is_validated() -> None:
+    from lifecoach.errors import ValidationFailedError  # noqa: PLC0415
+
+    assert make().local_user_id == "local"
+    with pytest.raises(ValidationFailedError):
+        make(local_user_id="../x")
+
+
+OAUTH = {
+    "oauth_issuer": "https://idp.example.test/",
+    "oauth_jwks_url": "https://idp.example.test/jwks.json",
+    "oauth_audience": "https://coach.example.test/mcp",
+    "oauth_resource_url": "https://coach.example.test/mcp",
+}
+
+
+def test_oauth_is_off_by_default_and_on_when_fully_configured() -> None:
+    assert make().oauth_configured is False
+    assert make(**OAUTH).oauth_configured is True
+
+
+@pytest.mark.parametrize("missing", sorted(OAUTH))
+def test_partial_oauth_configuration_is_rejected(missing: str) -> None:
+    partial = {k: v for k, v in OAUTH.items() if k != missing}
+    with pytest.raises(ValueError, match=missing):
+        make(**partial)
+
+
+@pytest.mark.parametrize(
+    "bad", ["http://idp.example.test/", "ftp://idp.example.test/", "https:///nohost", "idp"]
+)
+def test_oauth_urls_must_be_https(bad: str) -> None:
+    with pytest.raises(ValueError, match="https"):
+        make(**{**OAUTH, "oauth_issuer": bad})
+
+
+def test_http_is_allowed_for_a_loopback_idp() -> None:
+    make(**{**OAUTH, "oauth_issuer": "http://localhost:8080/realms/x"})
+
+
+@pytest.mark.parametrize("algorithms", [["none"], ["HS256"], ["RS256", "HS256"], []])
+def test_only_asymmetric_algorithms_are_allowed(algorithms: list[str]) -> None:
+    with pytest.raises(ValueError, match="oauth_algorithms"):
+        make(**OAUTH, oauth_algorithms=algorithms)
+
+
+def test_auth_cannot_be_disabled_alongside_oauth_or_outside_local() -> None:
+    with pytest.raises(ValueError, match="cannot be combined"):
+        make(**OAUTH, mcp_auth_disabled=True)
+    with pytest.raises(ValueError, match="local environment"):
+        make(env="staging", mcp_auth_disabled=True)
