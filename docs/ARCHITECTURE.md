@@ -206,6 +206,8 @@ Only the `email` and `webhook` channels are pushed; `pull` and `ics` stay pull-s
   owners, may update only `enabled, snooze_until, next_due_at, last_sent_at, updated_at` of enabled,
   scheduled push reminders, and has no privilege on any other table or column. PostgreSQL checks the
   SELECT policy against an UPDATE's new row too, which is why that policy admits disabled rows.
+  The 0002 owner policies apply to PUBLIC, so a dispatcher session that set `app.user_id` itself could
+  touch that user's reminder scheduling columns; this needs arbitrary SQL in the worker and is left as is.
   The worker refuses to start unless `verify_rls_enforced(sessions, "lifecoach_dispatcher")` passes.
 - **Destinations.** Email goes to `users.email`, webhooks to `users.webhook_url` (https only, CHECK
   constraint; the app role may update it). A user without a destination is claimed and skipped.
@@ -213,9 +215,9 @@ Only the `email` and `webhook` channels are pushed; `pull` and `ics` stay pull-s
 - **Adapters** (`ChannelAdapter.deliver(claim) -> DeliveryOutcome`; they return outcomes instead of
   raising). Email: stdlib SMTP with STARTTLS. Webhook: signed JSON (`X-LifeCoach-Timestamp`,
   `X-LifeCoach-Signature: sha256=HMAC(secret, timestamp + "." + body)`), timeout, no redirects, and an
-  SSRF guard: https only, no embedded credentials, every resolved address must be globally routable,
+  SSRF guard: https on port 443 only, no embedded credentials, every resolved address must be globally routable,
   and the connection is pinned to the validated IP (Host and TLS server name kept) against DNS
-  rebinding. Payloads hold the template text and ids only, never goal text; logs hold reminder ids
+  rebinding (NAT64, IPv4-compatible and 6to4 forms are judged by their embedded IPv4); the response body is never read. Payloads hold the template text and ids only, never goal text; logs hold reminder ids
   and outcomes only. A channel is delivered only if configured (`LIFECOACH_SMTP_*` + `MAIL_FROM`,
   `WEBHOOK_SIGNING_SECRET`), and the worker claims only channels it can deliver.
 

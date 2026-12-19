@@ -8,6 +8,7 @@ import ssl
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from email.message import EmailMessage
+from email.utils import formatdate, getaddresses, make_msgid
 
 from lifecoach.delivery.outcome import DeliveryOutcome
 from lifecoach.reminders import ReminderChannel
@@ -58,11 +59,15 @@ class EmailAdapter:
         """Email ``claim.message``; header or transport problems become outcomes, never raises."""
         if not claim.email:
             return DeliveryOutcome.NO_DESTINATION
+        if len(getaddresses([claim.email])) != 1:
+            return DeliveryOutcome.REJECTED
         try:
             message = EmailMessage()
             message["From"] = self._sender
             message["To"] = claim.email
             message["Subject"] = SUBJECT
+            message["Date"] = formatdate(claim.claimed_at.timestamp())
+            message["Message-ID"] = make_msgid(domain="lifecoach.invalid")
             message.set_content(claim.message)
         except (ValueError, TypeError):
             return DeliveryOutcome.REJECTED

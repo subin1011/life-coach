@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import logging
+
 from sqlalchemy.orm import Session, sessionmaker
 
 from lifecoach.delivery.email import EmailAdapter, SmtpConfig, smtp_sender
@@ -43,6 +45,9 @@ def build_worker(settings: Settings, sessions: sessionmaker[Session]) -> Deliver
     Raises :class:`NothingToDeliverError` without any channel and
     :class:`~lifecoach.storage.RlsNotEnforcedError` if the database would not confine the role.
     """
+    # httpx logs every request URL at INFO, and webhook URLs may carry secret tokens.
+    for noisy in ("httpx", "httpcore"):
+        logging.getLogger(noisy).setLevel(logging.WARNING)
     adapters = configured_adapters(settings)
     if not adapters:
         raise NothingToDeliverError(

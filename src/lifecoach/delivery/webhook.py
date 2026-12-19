@@ -45,14 +45,17 @@ def pin_destination(url: str, resolve: Resolver) -> tuple[str, str, str]:
     """Validate ``url``; return ``(pinned_url, host_header, tls_server_name)``."""
     parts = urlsplit(url)
     try:
-        port = parts.port or HTTPS_PORT
+        port = parts.port if parts.port is not None else HTTPS_PORT
     except ValueError:
         raise UnsafeDestinationError("bad port") from None
+    if port != HTTPS_PORT:
+        raise UnsafeDestinationError("only port 443 is allowed")
     host = parts.hostname
     if parts.scheme != "https" or not host:
         raise UnsafeDestinationError("only https URLs are allowed")
     if parts.username is not None or parts.password is not None:
         raise UnsafeDestinationError("credentials in the URL are not allowed")
+    host = _ascii_host(host)
     addresses = [host] if _is_ip(host) else resolve(host, port)
     if not addresses:
         raise UnsafeDestinationError("host does not resolve")
@@ -62,7 +65,16 @@ def pin_destination(url: str, resolve: Resolver) -> tuple[str, str, str]:
     netloc = f"[{target}]" if ":" in target else target
     pinned = parts._replace(netloc=f"{netloc}:{port}").geturl()
     hostport = f"[{host}]" if ":" in host else host
-    return pinned, hostport if port == HTTPS_PORT else f"{hostport}:{port}", host
+    return pinned, hostport, host
+
+
+def _ascii_host(host: str) -> str:
+    if _is_ip(host):
+        return host
+    try:
+        return host.encode("idna").decode("ascii")
+    except UnicodeError:
+        raise UnsafeDestinationError("invalid host name") from None
 
 
 def _is_ip(host: str) -> bool:
@@ -73,13 +85,26 @@ def _is_ip(host: str) -> bool:
     return True
 
 
+_EMBEDDING_V6 = (ipaddress.ip_network("64:ff9b::/96"), ipaddress.ip_network("::/96"))
+_NEVER = (
+    ipaddress.ip_network("fec0::/10"),  # deprecated site-local
+    ipaddress.ip_network("2002::/16"),  # 6to4
+    ipaddress.ip_network("192.88.99.0/24"),  # 6to4 relay anycast
+)
+
+
 def _is_public(address: str) -> bool:
     try:
         ip = ipaddress.ip_address(address)
     except ValueError:
         return False
-    if isinstance(ip, ipaddress.IPv6Address) and ip.ipv4_mapped is not None:
-        ip = ip.ipv4_mapped
+    if isinstance(ip, ipaddress.IPv6Address):
+        if ip.ipv4_mapped is not None:
+            ip = ip.ipv4_mapped
+        elif any(ip in net for net in _EMBEDDING_V6):  # NAT64 / IPv4-compatible: judge the IPv4
+            return _is_public(str(ipaddress.IPv4Address(int(ip) & 0xFFFFFFFF)))
+    if any(ip in net for net in _NEVER if net.version == ip.version):
+        return False
     return ip.is_global and not ip.is_multicast
 
 
@@ -126,24 +151,30 @@ class WebhookAdapter:
             "X-LifeCoach-Signature": sign(self._secret, timestamp, body),
         }
         try:
-            with httpx.Client(
-                transport=self._transport, timeout=self._timeout, follow_redirects=False
-            ) as client:
-                response = client.post(
+            with (
+                httpx.Client(
+                    transport=self._transport,
+                    timeout=self._timeout,
+                    follow_redirects=False,
+                    trust_env=False,
+                ) as client,
+                # Streamed and never read: a hostile endpoint cannot make us buffer its answer.
+                client.stream(
+                    "POST",
                     pinned,
                     content=body,
                     headers=headers,
                     extensions={"sni_hostname": server_name},
-                )
+                ) as response,
+            ):
+                status, success = response.status_code, response.is_success
         except httpx.HTTPError as error:
             _LOG.warning(
                 "Webhook for reminder %s failed: %s.", claim.reminder_id, type(error).__name__
             )
             return DeliveryOutcome.FAILED
-        if not response.is_success:
-            _LOG.warning(
-                "Webhook for reminder %s answered %s.", claim.reminder_id, response.status_code
-            )
+        if not success:
+            _LOG.warning("Webhook for reminder %s answered %s.", claim.reminder_id, status)
             return DeliveryOutcome.FAILED
         return DeliveryOutcome.SENT
 

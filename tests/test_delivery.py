@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import logging
 import smtplib
 import threading
 from collections.abc import Collection
@@ -64,6 +65,15 @@ def test_email_is_sent_with_the_template_text() -> None:
     assert message["From"] == "coach@example.test"
     assert message["Subject"] == "Life Coach reminder"
     assert message.get_content().strip() == "Check in now."
+    assert message["Date"]
+    assert message["Message-ID"].endswith("@lifecoach.invalid>")
+
+
+def test_email_to_several_addresses_is_rejected() -> None:
+    adapter = EmailAdapter(lambda _: None, "coach@example.test")
+    assert adapter.deliver(claim(email="a@example.test, b@example.test")) is (
+        DeliveryOutcome.REJECTED
+    )
 
 
 def test_email_without_address_or_with_a_header_injection_is_not_sent() -> None:
@@ -157,6 +167,15 @@ def resolver(*addresses: str):
         "https://[::1]/in",
         "https://[::ffff:127.0.0.1]/in",
         "https://0.0.0.0/in",
+        "https://hooks.example.test:8443/in",
+        "https://hooks.example.test:0/in",
+        "https://[64:ff9b::a9fe:a9fe]/in",
+        "https://[64:ff9b::7f00:1]/in",
+        "https://[::7f00:1]/in",
+        "https://[fec0::1]/in",
+        "https://[2002:c000:204::1]/in",
+        "https://192.88.99.1/in",
+        "https://" + "a" * 70 + ".example/in",
     ],
 )
 def test_unsafe_urls_are_refused(url: str) -> None:
@@ -179,15 +198,22 @@ def test_a_valid_url_is_pinned_to_the_validated_address() -> None:
     )
     assert pinned == f"https://{PUBLIC}:443/in?x=1"
     assert (host_header, server_name) == ("hooks.example.test", "hooks.example.test")
-    pinned, host_header, _ = pin_destination("https://hooks.example.test:8443/in", resolver(PUBLIC))
-    assert pinned == f"https://{PUBLIC}:8443/in"
-    assert host_header == "hooks.example.test:8443"
+    pinned, host_header, _ = pin_destination("https://hooks.example.test:443/in", resolver(PUBLIC))
+    assert pinned == f"https://{PUBLIC}:443/in"
+    assert host_header == "hooks.example.test"
+    _, _, server_name = pin_destination("https://bücher.example/in", resolver(PUBLIC))
+    assert server_name == "xn--bcher-kva.example"
     pinned, _, _ = pin_destination("https://hooks.example.test/in", resolver("2606:4700::1111"))
     assert pinned == "https://[2606:4700::1111]:443/in"
     pinned, host_header, server_name = pin_destination("https://[2606:4700::1111]/in", resolver())
     assert pinned == "https://[2606:4700::1111]:443/in"
     assert host_header == "[2606:4700::1111]"
     assert server_name == "2606:4700::1111"
+
+
+def test_a_nat64_address_with_a_public_ipv4_is_allowed() -> None:
+    pinned, _, _ = pin_destination("https://hooks.example.test/in", resolver("64:ff9b::5db8:d822"))
+    assert pinned == "https://[64:ff9b::5db8:d822]:443/in"
 
 
 def test_system_resolver(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -379,6 +405,16 @@ def test_build_worker_needs_a_channel_and_a_confined_role(monkeypatch: pytest.Mo
     monkeypatch.setattr(build_module, "verify_rls_enforced", refuse)
     with pytest.raises(RlsNotEnforcedError):
         build_worker(settings(webhook_signing_secret="k" * 16), object())  # type: ignore[arg-type]
+
+
+def test_building_the_worker_silences_http_client_url_logging(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    logging.getLogger("httpx").setLevel(logging.INFO)
+    monkeypatch.setattr(build_module, "verify_rls_enforced", lambda s, role: None)
+    build_worker(settings(webhook_signing_secret="k" * 16), object())  # type: ignore[arg-type]
+    assert logging.getLogger("httpx").level == logging.WARNING
+    assert logging.getLogger("httpcore").level == logging.WARNING
 
 
 class StubWorker:

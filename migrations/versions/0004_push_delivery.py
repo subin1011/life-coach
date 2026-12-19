@@ -7,7 +7,7 @@ The delivery worker must find due reminders across all users. It does that as
 ``lifecoach_dispatcher``, a NOLOGIN, non-superuser, NOBYPASSRLS role reached with ``SET ROLE``
 (grant it to the login role the worker uses). It is not a bypass role: it is bound by FORCEd RLS
 and sees only what its own policies allow, namely reminders on a push channel (``email`` or
-``webhook``), and the ``id``, ``email`` and ``webhook_url`` of users who have one. It may update only
+``webhook``), and the ``id``, ``email`` and ``webhook_url`` of users who have an enabled one. It may update only
 the scheduling columns of enabled, scheduled push reminders and has no privilege on any other table. A pre-existing role that is SUPERUSER or BYPASSRLS aborts the upgrade.
 
 ``users.webhook_url`` is nullable and https-only (a CHECK; the worker re-validates and guards
@@ -58,7 +58,7 @@ UPGRADE = (
     """,
     """
     CREATE POLICY users_dispatch_select ON users FOR SELECT TO lifecoach_dispatcher
-        USING (EXISTS (SELECT 1 FROM reminders r WHERE r.user_id = users.id))
+        USING (EXISTS (SELECT 1 FROM reminders r WHERE r.user_id = users.id AND r.enabled))
     """,
     "GRANT USAGE ON SCHEMA public TO lifecoach_dispatcher",
     "GRANT SELECT ON reminders TO lifecoach_dispatcher",

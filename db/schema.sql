@@ -185,7 +185,7 @@ CREATE POLICY reminders_dispatch_update ON reminders FOR UPDATE TO lifecoach_dis
     USING (enabled AND next_due_at IS NOT NULL AND channel IN ('email', 'webhook'))
     WITH CHECK (channel IN ('email', 'webhook'));
 CREATE POLICY users_dispatch_select ON users FOR SELECT TO lifecoach_dispatcher
-    USING (EXISTS (SELECT 1 FROM reminders r WHERE r.user_id = users.id));
+    USING (EXISTS (SELECT 1 FROM reminders r WHERE r.user_id = users.id AND r.enabled));
 
 CREATE POLICY domains_select ON domains FOR SELECT
     USING (user_id IS NULL OR user_id = app_user_id());
