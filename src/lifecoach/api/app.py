@@ -15,7 +15,7 @@ from lifecoach import __version__
 from lifecoach.auth.oauth import verifier_from_settings
 from lifecoach.auth.users import UserDirectory
 from lifecoach.db import get_session, make_engine, make_session_factory
-from lifecoach.mcp.server import HttpAuth, build_server
+from lifecoach.mcp.server import HttpAuth, build_server, unprotected_tools
 from lifecoach.settings import Settings, get_settings
 from lifecoach.storage.postgres import PostgresUserDirectory
 
@@ -70,6 +70,9 @@ def create_app(
     # Mount last, at the root: Starlette's Mount("/mcp") would 307-redirect "/mcp" to "/mcp/",
     # which POST clients may not follow. Trade-off: unknown paths 404 from the sub-app.
     # Routes registered above take precedence.
+    unprotected = unprotected_tools(mcp_server)
+    if unprotected:
+        raise AuthNotConfiguredError(f"Tools declare no scope: {', '.join(unprotected)}.")
     app.mount("/", mcp_server.streamable_http_app())
     return app
 

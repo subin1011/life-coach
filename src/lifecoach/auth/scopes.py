@@ -19,6 +19,8 @@ from collections.abc import Awaitable, Callable
 from typing import Any, Final, TypeVar
 
 from mcp.server.auth.middleware.auth_context import get_access_token
+from mcp.server.auth.provider import AccessToken
+from mcp.server.lowlevel.server import request_ctx
 
 from lifecoach.auth.oauth import principal_from_access_token
 from lifecoach.auth.principal import Principal, current_principal, principal_scope
@@ -44,13 +46,27 @@ PUBLIC: Final = ""  # marker value: needs no scope and touches no user data
 F = TypeVar("F", bound=Callable[..., Any])
 
 
+def _call_access_token() -> AccessToken | None:
+    """The access token of the HTTP request carrying *this* call.
+
+    In stateful streamable-HTTP the tool runs in the session's task, whose ``get_access_token()``
+    contextvar still holds the token that opened the session. Scopes must come from the token on
+    the call itself (a refreshed or down-scoped token takes effect at once), so read it from the
+    request the SDK attached to this message, falling back to the contextvar.
+    """
+    context = request_ctx.get(None)
+    user = getattr(getattr(context, "request", None), "user", None)
+    per_call = getattr(user, "access_token", None)
+    return per_call if per_call is not None else get_access_token()
+
+
 def request_principal_or_current() -> Principal:
     """The caller: the verified bearer token's principal over HTTP, else the process principal.
 
     A bearer token always wins. The process principal (stdio, CLI) is only consulted when no token
     is present, and a token that did not resolve to a user is never downgraded to it.
     """
-    access_token = get_access_token()
+    access_token = _call_access_token()
     if access_token is not None:
         return principal_from_access_token(access_token)
     return current_principal()

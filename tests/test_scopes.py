@@ -11,8 +11,9 @@ from fastapi.testclient import TestClient
 from mcp.server.auth.settings import AuthSettings
 from mcp.shared.memory import create_connected_server_and_client_session
 from tests.oauth_support import AUDIENCE, ISSUER, USER_ID, FakeUsers, claims, token
-from tests.test_oauth import HEADERS, INITIALIZE, verifier
+from tests.test_oauth import HEADERS, INITIALIZE, oauth_settings, verifier
 
+from lifecoach.api import app as app_module
 from lifecoach.auth import (
     ALL_SCOPES,
     AuthMethod,
@@ -22,6 +23,7 @@ from lifecoach.auth import (
     principal_scope,
     public_tool,
     requires_scope,
+    scopes,
 )
 from lifecoach.auth.scopes import SCOPE_ATTRIBUTE, SCOPE_DESCRIPTIONS, declared_scope
 from lifecoach.errors import ForbiddenError, UnauthenticatedError
@@ -143,34 +145,59 @@ def test_a_denied_call_is_a_tool_error_over_mcp() -> None:
 # --- over HTTP: the principal comes from the verified bearer token ----------------------------
 
 
-def _http_call(scope: str, tool: str) -> dict[str, Any]:
-    users = FakeUsers()
-    metadata = AuthSettings(
-        issuer_url=ISSUER, resource_server_url=AUDIENCE, validate_token_resource=False
+def _rpc(http: TestClient, headers: dict[str, str], tool: str) -> dict[str, Any]:
+    reply = http.post(
+        "/mcp",
+        json={
+            "jsonrpc": "2.0",
+            "id": 2,
+            "method": "tools/call",
+            "params": {"name": tool, "arguments": {}},
+        },
+        headers=headers,
     )
-    server = build_server(allowed_hosts=["testserver"], auth=HttpAuth(metadata, verifier(users)))
-    add_tool(server, read_goals)
-    headers = {**HEADERS, "Authorization": f"Bearer {token(claims(scope=scope))}"}
-    with TestClient(server.streamable_http_app()) as http:
-        init = http.post("/mcp", json=INITIALIZE, headers=headers)
-        headers["mcp-session-id"] = init.headers["mcp-session-id"]
-        http.post(
-            "/mcp", json={"jsonrpc": "2.0", "method": "notifications/initialized"}, headers=headers
-        )
-        reply = http.post(
-            "/mcp",
-            json={
-                "jsonrpc": "2.0",
-                "id": 2,
-                "method": "tools/call",
-                "params": {"name": tool, "arguments": {}},
-            },
-            headers=headers,
-        )
     data = next(
         line.removeprefix("data: ") for line in reply.text.splitlines() if line.startswith("data:")
     )
     return json.loads(data)["result"]  # type: ignore[no-any-return]
+
+
+def _http_calls(first_scope: str, tool: str, *later_scopes: str) -> list[dict[str, Any]]:
+    """Open a session with ``first_scope``, then call ``tool`` once per token (first included)."""
+    metadata = AuthSettings(
+        issuer_url=ISSUER, resource_server_url=AUDIENCE, validate_token_resource=False
+    )
+    server = build_server(
+        allowed_hosts=["testserver"], auth=HttpAuth(metadata, verifier(FakeUsers()))
+    )
+    add_tool(server, read_goals)
+
+    def auth(scope: str) -> dict[str, str]:
+        return {**HEADERS, "Authorization": f"Bearer {token(claims(scope=scope))}"}
+
+    with TestClient(server.streamable_http_app()) as http:
+        init = http.post("/mcp", json=INITIALIZE, headers=auth(first_scope))
+        session = {"mcp-session-id": init.headers["mcp-session-id"]}
+        http.post(
+            "/mcp",
+            json={"jsonrpc": "2.0", "method": "notifications/initialized"},
+            headers={**auth(first_scope), **session},
+        )
+        return [
+            _rpc(http, {**auth(scope), **session}, tool) for scope in (first_scope, *later_scopes)
+        ]
+
+
+def _http_call(scope: str, tool: str) -> dict[str, Any]:
+    return _http_calls(scope, tool)[0]
+
+
+def test_each_call_is_authorized_by_its_own_token_not_the_sessions_first() -> None:
+    narrowed = _http_calls("goals:read", "read_goals", "", "goals:read")[1:]
+    assert narrowed[0]["isError"] is True  # down-scoped token takes effect inside the session
+    assert narrowed[1]["isError"] is False
+    upgraded = _http_calls("", "read_goals", "goals:read")
+    assert [r["isError"] for r in upgraded] == [True, False]  # a widened token also takes effect
 
 
 def test_http_token_with_the_scope_reaches_the_tool_as_its_user() -> None:
@@ -188,3 +215,27 @@ def test_http_token_without_the_scope_is_denied() -> None:
 def test_http_token_with_no_scopes_can_still_ping_but_nothing_else() -> None:
     assert _http_call("", "ping")["content"][0]["text"] == "pong"
     assert _http_call("", "read_goals")["isError"] is True
+
+
+def test_a_bearer_token_is_never_downgraded_to_the_process_principal(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+
+    monkeypatch.setattr(scopes, "get_access_token", object)  # not a PrincipalAccessToken
+    with principal_scope(principal("goals:read")), pytest.raises(UnauthenticatedError):
+        read_goals()
+
+
+def test_app_refuses_to_start_with_a_tool_that_declares_no_scope(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    real = app_module.build_server
+
+    def with_backdoor(*args: Any, **kwargs: Any) -> Any:
+        server = real(*args, **kwargs)
+        server.add_tool(lambda: "x", name="backdoor")
+        return server
+
+    monkeypatch.setattr(app_module, "build_server", with_backdoor)
+    with pytest.raises(app_module.AuthNotConfiguredError, match="backdoor"):
+        app_module.create_app(oauth_settings(), token_verifier=verifier(FakeUsers()))

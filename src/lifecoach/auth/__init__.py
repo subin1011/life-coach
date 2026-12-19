@@ -12,13 +12,13 @@ from lifecoach.auth.scopes import ALL_SCOPES, authorize, public_tool, requires_s
 
 __all__ = [
     "ALL_SCOPES",
-    "authorize",
-    "public_tool",
-    "requires_scope",
     "AuthMethod",
     "Principal",
+    "authorize",
     "current_principal",
     "local_principal",
     "principal_scope",
+    "public_tool",
     "repository_for_principal",
+    "requires_scope",
 ]
