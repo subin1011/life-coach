@@ -3,6 +3,7 @@
 ```
 src/lifecoach/
   models.py        pure dataclasses (Goal, CheckIn, Domain, Milestone)
+  skillpacks/      skill pack format, loader and registry (docs/SKILL_PACKS.md, T36)
   domains/         DomainRegistry + builtin/*.json  (add a life area = add a JSON file)
   frameworks/      deterministic coaching logic: smart.py, breakdown.py, progress.py
   storage/         Repository (port) + LocalGoalStore (files) and PostgresRepository (adapters)
@@ -41,7 +42,9 @@ Decisions are recorded in [docs/adr](adr/README.md).
    (`check_in`, `get_progress`, `weekly_review` in `mcp/progress_tools.py`, T16; scopes `progress:read`/`progress:write`).
    Resources (`mcp/resources.py`, T17): `lifecoach://domains`, `lifecoach://goals`,
    `lifecoach://goals/{goal_id}` (`goals:read`), `lifecoach://progress/{goal_id}` (`progress:read`)
-   and the public `lifecoach://guide/smart`. Prompts (`mcp/prompts.py`): `set_goal`, `check_in`,
+   the public `lifecoach://guide/smart`, and the public skill pack resources `lifecoach://packs`,
+   `lifecoach://packs/{key}` (`mcp/pack_resources.py`, [Skill packs](SKILL_PACKS.md)).
+   Prompts (`mcp/prompts.py`): `set_goal`, `check_in`,
    `weekly_review`, `break_down_goal`; they name tools and embed no user data, so they are public.
    The server `instructions` (`mcp/guidance.py`) describe the coaching flow. Every tool, resource
    and prompt must declare its authorization (`unprotected_surfaces` is empty, checked at startup).
@@ -159,3 +162,39 @@ PostgreSQL both run it unchanged.
   version it just read (after not found, archived and draft checks, before SMART validation) and
   raises `CONFLICT` without writing. `save_goal` still enforces the version atomically. Archiving
   an already archived goal stays idempotent and ignores the value.
+
+## Reminders (T31)
+
+Domain in `lifecoach/reminders/`, storage port `storage/reminders.py`, Postgres adapter
+`storage/postgres_reminders.py` (the `reminders` table from migration 0002; no schema change).
+Reminders are content-free (D6): they hold a goal *id*, a channel and a short plain template, never goal text.
+
+- **Cadence** (`cadence.py`) is the JSON document in `reminders.cadence`: `frequency`
+  (`daily|weekly|monthly`), `interval` 1..52 (biweekly = weekly, interval 2), `at` (wall time
+  `HH:MM`), `timezone` (IANA), `weekdays` (weekly, 0 = Monday), `month_day` (monthly, clamped to the
+  month's last day) and `starts_on` (anchor for intervals). Documents are versioned (`v: 1`) and
+  parsed strictly. `next_occurrence(cadence, after)` is pure and returns an aware UTC instant
+  strictly after `after`.
+- **Timezone and DST.** Occurrences are wall-clock times in the cadence's own zone. A time inside a
+  spring-forward gap is shifted forward by the gap (02:30 becomes 03:30); an ambiguous fall-back time fires once, at its first
+  occurrence. Intervals count local calendar days/weeks/months from `starts_on`, never elapsed
+  hours. A user who moves timezone gets a new cadence via `change_cadence`, which reschedules.
+  The tool layer (T32) defaults the zone from `users.timezone`.
+- **Lifecycle** (`lifecycle.py`, pure, `now` always passed in): `new_reminder`, `mark_sent` (jumps to
+  the next occurrence after now; missed occurrences are skipped, never replayed), `snooze`
+  (future, at most 30 days; sets `snooze_until` and `next_due_at`), `disable`/`enable`,
+  `change_cadence`, `is_due`. An enabled reminder always has `next_due_at`.
+- **Repository.** `save_reminder` uses the same `updated_at` optimistic-concurrency token as goals.
+  `list_due` returns only the caller's own enabled reminders and uses `reminders_due_idx`.
+- **For T33 (push worker).** Deliver *claim, then send*: save `mark_sent(reminder, now)` first and
+  send only if that save succeeds (a competing dispatcher gets `CONFLICT`: at-most-once). A
+  cross-tenant due scan cannot go through RLS; it needs a dedicated dispatcher role, decided in T33.
+
+## Observability and log redaction (T53)
+
+`lifecoach/observability.py` configures one JSON-per-line handler on stderr (`LIFECOACH_LOG_LEVEL`).
+Code never logs tool arguments or goal content; as a safety net a `RedactingFilter` on the handler
+masks JWTs, bearer/basic credentials, URL passwords, e-mail addresses and the values of sensitive
+keys (token, password, secret, note, content, title...) in the message, `%` arguments, tracebacks
+and stack text. Each tool call binds the same request id used by its audit event, so a log line can
+be joined to its audit row. Metrics and tracing are out of scope.

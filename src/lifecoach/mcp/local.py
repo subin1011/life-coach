@@ -22,7 +22,9 @@ from lifecoach.errors import CoachError
 from lifecoach.mcp.goal_tools import service_factory_for
 from lifecoach.mcp.guidance import COACHING_FLOW
 from lifecoach.mcp.server import build_server
+from lifecoach.observability import configure_logging
 from lifecoach.settings import get_settings
+from lifecoach.skillpacks import PackRegistry
 from lifecoach.storage import StoreKind, StoreRegistry
 
 LOCAL_NAME = "lifecoach-local"
@@ -56,26 +58,27 @@ def prepare_data_dir(path: Path) -> Path:
     return root
 
 
-def _log_to_stderr() -> None:
-    """Send logs to stderr only (replacing any handler), keeping stdout for the protocol."""
-    logging.basicConfig(stream=sys.stderr, level=logging.INFO, force=True)
-
-
 def main() -> int:
     """Serve MCP over stdio until the client disconnects, as the configured local principal.
 
     The process owner is the only caller of a stdio server, so it holds every scope.
     Returns the process exit code: 0 after a normal stop, 2 when startup fails.
     """
-    _log_to_stderr()
     try:
+        settings = get_settings()
+        configure_logging(settings.log_level)
         root = prepare_data_dir(data_dir())
         _log.info("Serving local goals from %s", root)
-        principal = local_principal(get_settings().local_user_id, ALL_SCOPES)
+        principal = local_principal(settings.local_user_id, ALL_SCOPES)
         factory = service_factory_for(
             StoreRegistry.for_local(root), StoreKind.LOCAL, DomainRegistry(root / "domains")
         )
-        server = build_server(LOCAL_NAME, LOCAL_INSTRUCTIONS, service_factory=factory)
+        server = build_server(
+            LOCAL_NAME,
+            LOCAL_INSTRUCTIONS,
+            service_factory=factory,
+            packs=PackRegistry(root / "packs"),
+        )
     except (LocalServerError, ValidationError, CoachError) as error:
         print(f"lifecoach-mcp-local: {error}", file=sys.stderr)
         return EXIT_STARTUP_ERROR

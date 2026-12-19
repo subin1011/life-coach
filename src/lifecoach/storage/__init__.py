@@ -5,6 +5,7 @@ from lifecoach.storage.isolation import RlsNotEnforcedError, cloud_factory, veri
 from lifecoach.storage.json_files import JsonFileRepository
 from lifecoach.storage.local_store import LocalGoalStore
 from lifecoach.storage.postgres import PostgresRepository, postgres_factory
+from lifecoach.storage.postgres_reminders import PostgresReminderRepository, reminder_factory
 from lifecoach.storage.registry import (
     LocalOwner,
     RepositoryFactory,
@@ -14,12 +15,15 @@ from lifecoach.storage.registry import (
     local_factory,
     verified_once,
 )
+from lifecoach.storage.reminders import ReminderRepository
 
 __all__ = [
     "JsonFileRepository",
     "LocalGoalStore",
     "LocalOwner",
+    "PostgresReminderRepository",
     "PostgresRepository",
+    "ReminderRepository",
     "Repository",
     "RepositoryFactory",
     "RlsNotEnforcedError",
@@ -29,6 +33,7 @@ __all__ = [
     "cloud_factory",
     "local_factory",
     "postgres_factory",
+    "reminder_factory",
     "verified_once",
     "verify_rls_enforced",
 ]

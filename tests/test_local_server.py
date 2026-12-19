@@ -144,22 +144,6 @@ def test_main_reports_startup_failure_on_stderr(
     assert "lifecoach-mcp-local:" in captured.err
 
 
-def test_logging_goes_to_stderr_without_duplicate_handlers(
-    capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
-) -> None:
-    root = logging.getLogger()
-    monkeypatch.setattr(root, "handlers", list(root.handlers))
-    monkeypatch.setattr(root, "level", root.level)
-    local._log_to_stderr()  # noqa: SLF001
-    local._log_to_stderr()  # noqa: SLF001
-    handlers = [h for h in logging.getLogger().handlers if isinstance(h, logging.StreamHandler)]
-    assert len(handlers) == 1
-    logging.getLogger("lifecoach.test").info("hello")
-    captured = capsys.readouterr()
-    assert captured.out == ""
-    assert "hello" in captured.err
-
-
 def test_main_reports_invalid_settings_as_a_startup_error(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
