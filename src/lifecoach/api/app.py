@@ -23,7 +23,7 @@ from lifecoach.mcp.guardrails import Guardrails
 from lifecoach.mcp.server import HttpAuth, build_server, unprotected_tools
 from lifecoach.ratelimit import SlidingWindowRateLimiter
 from lifecoach.settings import Settings, get_settings
-from lifecoach.storage import StoreKind, StoreRegistry, postgres_factory
+from lifecoach.storage import StoreKind, StoreRegistry, cloud_factory
 from lifecoach.storage.postgres import PostgresAuditSink, PostgresUserDirectory
 
 PROTECTED_RESOURCE_PATH = "/.well-known/oauth-protected-resource"
@@ -100,9 +100,13 @@ def create_app(
 
 
 def _cloud_service_factory(sessions: sessionmaker[Session]) -> ServiceFactory:
-    """Goal tools of the remote server use the cloud store (connections open lazily)."""
+    """Goal tools of the remote server use the cloud store (connections open lazily).
+
+    ``cloud_factory`` refuses to serve anyone until the database proves it enforces Row Level
+    Security, so a misconfigured deployment fails closed on the first tool call.
+    """
     registry = StoreRegistry()
-    registry.register(StoreKind.CLOUD, postgres_factory(sessions))
+    registry.register(StoreKind.CLOUD, cloud_factory(sessions))
     return service_factory_for(registry, StoreKind.CLOUD, DomainRegistry())
 
 
