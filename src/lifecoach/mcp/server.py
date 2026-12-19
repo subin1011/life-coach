@@ -14,10 +14,11 @@ from mcp.types import ToolAnnotations
 
 from lifecoach.auth.scopes import declared_scope, public_tool
 from lifecoach.mcp.guardrails import Guardrails
+from lifecoach.mcp.guidance import COACHING_FLOW
 from lifecoach.service import CoachService
 
 DEFAULT_NAME = "lifecoach"
-DEFAULT_INSTRUCTIONS = "Life Coach: SMART goals, milestones, and accountability."
+DEFAULT_INSTRUCTIONS = COACHING_FLOW
 MCP_PATH = "/mcp"
 
 
@@ -59,6 +60,20 @@ def unprotected_tools(server: FastMCP) -> list[str]:
     """Names of registered tools that declared no authorization (should always be empty)."""
     tools = server._tool_manager.list_tools()  # noqa: SLF001
     return sorted(tool.name for tool in tools if declared_scope(tool.fn) is None)
+
+
+def unprotected_surfaces(server: FastMCP) -> list[str]:
+    """Names of tools, resources, templates and prompts that declared no authorization."""
+    from lifecoach.mcp.prompts import prompt_functions  # noqa: PLC0415 (import cycle)
+
+    manager = server._resource_manager  # noqa: SLF001
+    named: list[tuple[str, Callable[..., Any]]] = [
+        *((t.name, t.fn) for t in server._tool_manager.list_tools()),  # noqa: SLF001
+        *((r.name or str(r.uri), r.fn) for r in manager.list_resources() if hasattr(r, "fn")),
+        *((t.name, t.fn) for t in manager.list_templates()),
+        *((fn.__name__, fn) for fn in prompt_functions(server)),
+    ]
+    return sorted(name for name, fn in named if declared_scope(fn) is None)
 
 
 def build_server(  # noqa: PLR0913 - one optional collaborator per concern
@@ -112,10 +127,16 @@ def build_server(  # noqa: PLR0913 - one optional collaborator per concern
         annotations=ToolAnnotations(readOnlyHint=True, idempotentHint=True, openWorldHint=False),
         guardrails=guardrails,
     )
+    from lifecoach.mcp.prompts import register_prompts  # noqa: PLC0415 (import cycle)
+    from lifecoach.mcp.resources import register_guide, register_resources  # noqa: PLC0415
+
+    register_guide(server)
+    register_prompts(server)
     if service_factory is not None:
         from lifecoach.mcp.goal_tools import register_goal_tools  # noqa: PLC0415 (import cycle)
         from lifecoach.mcp.progress_tools import register_progress_tools  # noqa: PLC0415
 
         register_goal_tools(server, service_factory, guardrails)
         register_progress_tools(server, service_factory, guardrails)
+        register_resources(server, service_factory, guardrails)
     return server

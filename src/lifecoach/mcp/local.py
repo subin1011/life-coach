@@ -7,12 +7,13 @@ from lifecoach.auth.scopes import ALL_SCOPES
 from lifecoach.config import data_dir
 from lifecoach.domains import DomainRegistry
 from lifecoach.mcp.goal_tools import service_factory_for
+from lifecoach.mcp.guidance import COACHING_FLOW
 from lifecoach.mcp.server import build_server
 from lifecoach.settings import get_settings
 from lifecoach.storage import StoreKind, StoreRegistry
 
 LOCAL_NAME = "lifecoach-local"
-LOCAL_INSTRUCTIONS = "Local Life Coach server. Goal data stays on this machine."
+LOCAL_INSTRUCTIONS = "Local Life Coach server. Goal data stays on this machine.\n\n" + COACHING_FLOW
 
 
 def main() -> None:

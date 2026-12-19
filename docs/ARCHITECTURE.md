@@ -39,6 +39,12 @@ Decisions are recorded in [docs/adr](adr/README.md).
    its required scope (`auth/scopes.py`, `@requires_scope`), checked on the token's principal per call;
    see [IdP setup](IDP_SETUP.md). Tools: goals (`mcp/goal_tools.py`, T14) and progress
    (`check_in`, `get_progress`, `weekly_review` in `mcp/progress_tools.py`, T16; scopes `progress:read`/`progress:write`).
+   Resources (`mcp/resources.py`, T17): `lifecoach://domains`, `lifecoach://goals`,
+   `lifecoach://goals/{goal_id}` (`goals:read`), `lifecoach://progress/{goal_id}` (`progress:read`)
+   and the public `lifecoach://guide/smart`. Prompts (`mcp/prompts.py`): `set_goal`, `check_in`,
+   `weekly_review`, `break_down_goal`; they name tools and embed no user data, so they are public.
+   The server `instructions` (`mcp/guidance.py`) describe the coaching flow. Every tool, resource
+   and prompt must declare its authorization (`unprotected_surfaces` is empty, checked at startup).
    See [ADR-0001](adr/0001-two-mcp-servers.md),
    [ADR-0002](adr/0002-login-required-local-data.md),
    [ADR-0003](adr/0003-formatter-never-calls-an-llm.md) and
