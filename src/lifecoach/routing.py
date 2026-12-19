@@ -47,7 +47,13 @@ def resolve_source(
     chosen = parse_source(explicit) if explicit is not None else preferred
     if chosen is not None:
         if chosen not in configured:
-            raise StoreNotConfiguredError(f"The {chosen.value} store is not configured.")
+            hint = (
+                ""
+                if explicit is not None
+                else f" It is the saved default source; delete {PREFERENCES_FILE} in the data"
+                " directory to reset it."
+            )
+            raise StoreNotConfiguredError(f"The {chosen.value} store is not configured.{hint}")
         return chosen
     if len(configured) == 1:
         return next(iter(configured))
@@ -103,7 +109,9 @@ class SourcePreferenceStore:
 
     def _invalid(self) -> ValidationFailedError:
         return ValidationFailedError(
-            [f"The preference file {self._path} is invalid; delete it to reset the default source."]
+            [
+                f"{PREFERENCES_FILE} in the data directory is invalid; delete it to reset the default source."
+            ]
         )
 
 
@@ -122,7 +130,8 @@ def routed_service_factory(
     """
 
     def build(source: str | StoreKind | None = None) -> CoachService:
-        kind = resolve_source(source, preference.get(), registry.configured())
+        preferred = preference.get() if source is None else None
+        kind = resolve_source(source, preferred, registry.configured())
         return CoachService(repository_for_principal(registry, kind), domains)
 
     return build
