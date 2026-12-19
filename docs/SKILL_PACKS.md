@@ -67,3 +67,11 @@ The screen errs towards caution: it matches several spellings (accents, invisibl
 separators, digit look-alikes) and will sometimes over-trigger ("kill them with kindness",
 "my dad was diagnosed years ago"). A standing domain note is dropped when a stricter finding in the
 same category already applies.
+
+## Built-in packs
+
+- `relationships` (T41): everyday relationships and wellbeing (connection habits, preparing a hard
+  conversation, stress and rest, weekly review). Domains `relationships` and `wellbeing`. It states
+  it is not therapy, tells the host model to call `safety_check` and follow it, and gives no medical,
+  legal or treatment advice. Tests check it loads cleanly, carries those boundaries, and contains no
+  links, emails or long numbers.

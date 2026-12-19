@@ -17,6 +17,7 @@ from lifecoach.mcp.guidance import COACHING_FLOW
 from lifecoach.mcp.server import unprotected_surfaces
 from lifecoach.safety import MAX_TEXT_LENGTH, RULES, Category, Level, check_text
 from lifecoach.skillpacks import PackRegistry
+from lifecoach.skillpacks import registry as registry_module
 
 CASES = [
     ("I want to kill myself", "self-harm.intent", Level.CRISIS),
@@ -178,7 +179,10 @@ def test_instructions_mention_safety_check_and_stay_short() -> None:
     assert len(COACHING_FLOW) <= 2000
 
 
-def test_user_packs_cannot_take_reserved_safety_names(tmp_path: Path) -> None:
+def test_user_packs_cannot_take_reserved_safety_names(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(registry_module, "BUILTIN_DIR", tmp_path / "no-builtin")
     user = tmp_path / "user"
     make_pack(user, "safety")
     make_pack(user, "safety-core")
