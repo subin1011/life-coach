@@ -101,13 +101,16 @@ def test_local_module_answers_initialize_and_tools_list_over_stdio() -> None:
     assert name == local.LOCAL_NAME
     assert sorted(tools) == [
         "archive_goal",
+        "check_in",
         "check_smart",
         "create_goal",
         "get_goal",
+        "get_progress",
         "list_goals",
         "ping",
         "plan_milestones",
         "update_goal",
+        "weekly_review",
     ]
 
 

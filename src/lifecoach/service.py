@@ -38,6 +38,7 @@ from lifecoach.storage import Repository
 
 MILESTONE_COUNT = 4
 MAX_MILESTONES = 12
+MAX_NOTE_LENGTH = 2000
 _EDITABLE_STATUSES: Final = (GoalStatus.ACTIVE, GoalStatus.PAUSED)
 
 
@@ -195,6 +196,8 @@ class CoachService:
         """
         if not math.isfinite(value):
             raise ValidationFailedError([f"Check-in value must be a finite number, got {value}."])
+        if len(note) > MAX_NOTE_LENGTH:
+            raise ValidationFailedError([f"Note must be at most {MAX_NOTE_LENGTH} characters."])
         goal = self._find(goal_id)
         if goal.state is GoalState.ARCHIVED:
             raise ConflictError(f"Goal '{goal_id}' is archived and can no longer be changed.")
@@ -209,6 +212,21 @@ class CoachService:
         if reached:
             self._mark_done(goal)
         return CheckInOut(goal_id=entry.goal_id, on=entry.on, value=entry.value, note=entry.note)
+
+    def progress(self, goal_id: str) -> ProgressOut:
+        """Where one goal stands today (any status: active, paused or done).
+
+        Raises :class:`NotFoundError` for an unknown goal, :class:`ConflictError` for an
+        archived one (hidden from reports) and :class:`GoalNotFormattedError` for a draft.
+        """
+        goal = self._find(goal_id)
+        if goal.state is GoalState.ARCHIVED:
+            raise ConflictError(f"Goal '{goal_id}' is archived and has no progress report.")
+        if goal.state is not GoalState.FORMATTED:
+            raise GoalNotFormattedError(
+                f"Goal '{goal_id}' is {goal.state.value}, not formatted; format it first."
+            )
+        return self._report(goal)
 
     def reports(self) -> list[ProgressOut]:
         """Status of every active goal."""

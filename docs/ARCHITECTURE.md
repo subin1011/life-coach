@@ -37,7 +37,9 @@ Decisions are recorded in [docs/adr](adr/README.md).
    external IdP (`auth/oauth.py`, keys via `auth/jwks.py`); the verified subject maps to a `users` row
    (`PostgresUserDirectory`) and a `Principal`. Fails closed without OAuth settings. Each tool declares
    its required scope (`auth/scopes.py`, `@requires_scope`), checked on the token's principal per call;
-   see [IdP setup](IDP_SETUP.md). See [ADR-0001](adr/0001-two-mcp-servers.md),
+   see [IdP setup](IDP_SETUP.md). Tools: goals (`mcp/goal_tools.py`, T14) and progress
+   (`check_in`, `get_progress`, `weekly_review` in `mcp/progress_tools.py`, T16; scopes `progress:read`/`progress:write`).
+   See [ADR-0001](adr/0001-two-mcp-servers.md),
    [ADR-0002](adr/0002-login-required-local-data.md),
    [ADR-0003](adr/0003-formatter-never-calls-an-llm.md) and
    [ADR-0004](adr/0004-multi-store-model.md).

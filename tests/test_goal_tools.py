@@ -82,7 +82,7 @@ def test_goal_tools_are_registered_with_scopes_and_annotations(server: Any) -> N
             return (await client.list_tools()).tools
 
     tools = {t.name: t for t in asyncio.run(listing())}
-    assert set(tools) == TOOLS
+    assert set(tools) == TOOLS | {"check_in", "get_progress", "weekly_review"}
     assert unprotected_tools(server) == []
     for name in TOOLS - {"ping"}:
         assert tools[name].outputSchema is not None
