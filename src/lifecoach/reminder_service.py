@@ -9,7 +9,7 @@ once: a response lost in transit is not repeated, and ``next_due_at`` says when 
 from __future__ import annotations
 
 import re
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from dataclasses import replace
 from datetime import datetime, time, timedelta
 from typing import Final
@@ -43,6 +43,8 @@ MAX_REMINDERS_PER_USER: Final = 25
 MAX_NUDGES: Final = 10
 DEFAULT_NUDGES: Final = 5
 MAX_SNOOZE_MINUTES: Final = 30 * 24 * 60
+MAX_NUDGES_PER_DAY: Final = 5  # reminders shown to the person in a rolling 24 hours
+NUDGE_GAP: Final = timedelta(hours=2)  # no new batch sooner than this after the last one
 _SCAN: Final = 100
 _HHMM: Final = re.compile(r"(?:[01]\d|2[0-3]):[0-5]\d", re.ASCII)
 
@@ -64,6 +66,21 @@ def _describe(cadence: Cadence) -> str:
     if cadence.interval > 1:
         parts.append(f"every {cadence.interval}")
     return " ".join(parts)
+
+
+def nudge_budget(last_sent: Iterable[datetime], now: datetime, limit: int) -> int:
+    """How many due reminders may be shown now, given when each was last shown.
+
+    Anti-spam: nothing is shown within :data:`NUDGE_GAP` of the newest send, and at most
+    :data:`MAX_NUDGES_PER_DAY` are shown in a rolling 24 hours. ``last_sent`` holds one stamp per
+    reminder, so a reminder shown twice in one day counts once: the daily cap is a lower bound.
+    A stamp later than ``now`` (clock skew) still counts as a recent send, so the gap stays safe.
+    """
+    sent = list(last_sent)
+    if sent and now - max(sent) < NUDGE_GAP:
+        return 0
+    recent = sum(1 for stamp in sent if now - stamp < timedelta(hours=24))
+    return max(0, min(limit, MAX_NUDGES_PER_DAY - recent))
 
 
 def _item(reminder: Reminder) -> ReminderItemOut:
@@ -215,16 +232,27 @@ class ReminderService:
         self._repo.delete_reminder(reminder_id)
 
     def due_nudges(self, limit: int = DEFAULT_NUDGES) -> NudgeListOut:
-        """Claim and return up to ``limit`` due pull reminders (each is returned only once)."""
+        """Claim and return up to ``limit`` due pull reminders, within the anti-spam caps.
+
+        Each reminder is returned only once. Due reminders beyond the caps stay due and are
+        counted in ``held_back``; they show on a later call once the caps allow.
+        """
         if not 1 <= limit <= MAX_NUDGES:
             raise ValidationFailedError([f"limit must be 1..{MAX_NUDGES}."])
         now = self._clock()
+        budget = nudge_budget(
+            (r.last_sent_at for r in self._repo.list_reminders() if r.last_sent_at), now, limit
+        )
+        # Counted within the scan window only; ``held_back`` is exact up to that window.
+        due = [
+            r
+            for r in self._repo.list_due(now, _SCAN)
+            if r.channel is ReminderChannel.PULL and is_due(r, now)
+        ]
         nudges: list[NudgeOut] = []
-        for reminder in self._repo.list_due(now, _SCAN):
-            if len(nudges) == limit:
+        for reminder in due:
+            if len(nudges) == budget:
                 break
-            if reminder.channel is not ReminderChannel.PULL or not is_due(reminder, now):
-                continue
             try:
                 claimed = self._repo.save_reminder(mark_sent(reminder, now))
             except (ConflictError, NotFoundError):
@@ -238,7 +266,7 @@ class ReminderService:
                     next_due_at=claimed.next_due_at,
                 )
             )
-        return NudgeListOut(items=tuple(nudges))
+        return NudgeListOut(items=tuple(nudges), held_back=len(due) - len(nudges))
 
     def _get(self, reminder_id: str, expected: datetime | None) -> Reminder:
         reminder = self._repo.get_reminder(reminder_id)

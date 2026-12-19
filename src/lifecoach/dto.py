@@ -13,6 +13,7 @@ from typing import Annotated, Any, Literal
 from pydantic import BaseModel, ConfigDict, Field
 
 from lifecoach.errors import CoachError, ErrorCode
+from lifecoach.frameworks.accountability import AccountabilityStatus
 from lifecoach.frameworks.smart import Dimension
 from lifecoach.models import Domain, Goal, GoalSource, GoalState, GoalStatus, Milestone, Pace
 
@@ -172,9 +173,20 @@ class NudgeOut(_Out):
 
 
 class NudgeListOut(_Out):
-    """Due reminders claimed by this call; empty when nothing is due."""
+    """Due reminders claimed by this call; empty when nothing is due or the caps hold them back."""
 
     items: tuple[NudgeOut, ...]
+    held_back: int = 0  # due pull reminders not shown now because of the anti-spam caps
+
+
+class AccountabilityOut(_Out):
+    """Where the person stands on weekly check-ins, with fixed guidance for that status."""
+
+    status: AccountabilityStatus
+    message: str
+    streak_weeks: int
+    last_check_in_on: date | None
+    weeks_since_check_in: int | None
 
 
 class DomainOut(_Out):
@@ -289,6 +301,7 @@ OUTPUT_MODELS: tuple[type[_Out], ...] = (
     ReminderListOut,
     NudgeOut,
     NudgeListOut,
+    AccountabilityOut,
     DomainOut,
     DataExportOut,
     DeletionOut,

@@ -16,7 +16,7 @@ from mcp.types import ToolAnnotations
 from pydantic import Field
 
 from lifecoach.auth.scopes import PROGRESS_READ, PROGRESS_WRITE, requires_scope
-from lifecoach.dto import CheckInOut, ProgressOut, ReviewOut
+from lifecoach.dto import AccountabilityOut, CheckInOut, ProgressOut, ReviewOut
 from lifecoach.mcp.goal_tools import ServiceFactory, SourceArg, report_errors
 from lifecoach.mcp.guardrails import Guardrails
 from lifecoach.mcp.server import add_tool
@@ -78,6 +78,22 @@ def register_progress_tools(
         """
         return service_factory(source).weekly_review(domain)
 
+    @requires_scope(PROGRESS_READ)
+    @report_errors
+    def accountability_status(
+        domain: str | None = None, source: SourceArg = None
+    ) -> AccountabilityOut:
+        """Whether the person is on track with weekly check-ins, and what to say about it.
+
+        status is new (no check-in yet), on_track, due (this week is still open), missed (last
+        week was skipped) or lapsed (two or more weeks skipped). message is fixed guidance for that
+        status. Use it to decide how to open a session: a missed or lapsed week calls for a smaller
+        next step, never for guilt. Optionally limited to one domain. Fails with NOT_FOUND for an
+        unknown domain.
+        """
+        return service_factory(source).accountability(domain)
+
     add_tool(server, check_in, annotations=_RECORD, guardrails=guardrails)
     add_tool(server, get_progress, annotations=_READ, guardrails=guardrails)
     add_tool(server, weekly_review, annotations=_READ, guardrails=guardrails)
+    add_tool(server, accountability_status, annotations=_READ, guardrails=guardrails)

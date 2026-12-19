@@ -86,6 +86,7 @@ def test_goal_tools_are_registered_with_scopes_and_annotations(server: Any) -> N
         "check_in",
         "get_progress",
         "weekly_review",
+        "accountability_status",
         "safety_check",
         "export_my_data",
         "delete_my_data",
