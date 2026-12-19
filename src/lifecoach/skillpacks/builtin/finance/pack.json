@@ -1,0 +1,11 @@
+{"schema_version": 1, "key": "finance", "title": "Personal finance habits", "version": "1.0.0",
+ "description": "Budgeting, saving and debt habits with clear limits: no investment, loan or tax advice.",
+ "domains": ["finance"],
+ "sections": [
+  {"id": "scope", "title": "Scope and limits", "file": "scope.md"},
+  {"id": "budget", "title": "Build a simple budget", "file": "budget.md"},
+  {"id": "habits", "title": "Money habits", "file": "habits.md"},
+  {"id": "goals", "title": "Money goals", "file": "goals.md"},
+  {"id": "checkins", "title": "Money check-ins", "file": "checkins.md"},
+  {"id": "referral", "title": "When to send them to a professional", "file": "referral.md"}
+ ]}

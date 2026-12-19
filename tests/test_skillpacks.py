@@ -284,6 +284,7 @@ def test_default_server_serves_only_builtin_packs() -> None:
     keys = [p["key"] for p in read_json(build_server(), "lifecoach://packs")["packs"]]
     assert "career" in keys
     assert "fitness" in keys
+    assert "finance" in keys
 
 
 @pytest.mark.parametrize("key", ["nope", "Bad%20Key", "demo%0A"])
