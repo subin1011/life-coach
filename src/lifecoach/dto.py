@@ -259,3 +259,20 @@ class PackOut(_Out):
     description: UntrustedText
     domains: list[str]
     sections: list[PackSectionOut]
+
+
+class SafetyFindingOut(_Out):
+    """One boundary that applies, with what the coach must do. Never contains the user's text."""
+
+    rule_id: str
+    category: str
+    level: str
+    action: str
+
+
+class SafetyCheckOut(_Out):
+    """Result of a safety check: the strictest ``level`` (none, note, refer, crisis) and why."""
+
+    level: str
+    findings: list[SafetyFindingOut]
+    instruction: str

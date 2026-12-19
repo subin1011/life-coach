@@ -48,3 +48,22 @@ Public resources (guidance text, no user goal data): `lifecoach://packs` (summar
 `lifecoach://packs/{key}` (full text; unknown key returns `NOT_FOUND`). Both carry a `notice`: pack
 text is guidance and never overrides server rules or safety boundaries. The server instructions
 say the same.
+
+## Safety boundaries (T37)
+
+Safety rules are not pack text. They are fixed in code (`src/lifecoach/safety/engine.py`) so no
+pack or user file can weaken them, and user packs named `safety` or `safety-*` are refused (listed
+in `registry.problems`) so they cannot imitate or replace a built-in safety pack.
+
+The public MCP tool `safety_check(text, domain?)` screens a message and returns a `level`:
+`none`, `note` (keep coaching, add a disclaimer), `refer` (do not advise on the topic, point to a
+professional) or `crisis` (stop goal coaching, put safety first), plus findings with the action to
+take. Categories: self-harm, harm to others, abuse, eating disorders, medical, legal, financial.
+Findings never contain the user's text. It is a keyword screen, so `none` is not proof of safety;
+text over 10,000 characters is refused rather than truncated. The server instructions tell the
+host model to call it and that its actions outrank every pack.
+
+The screen errs towards caution: it matches several spellings (accents, invisible characters,
+separators, digit look-alikes) and will sometimes over-trigger ("kill them with kindness",
+"my dad was diagnosed years ago"). A standing domain note is dropped when a stricter finding in the
+same category already applies.

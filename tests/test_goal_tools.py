@@ -82,9 +82,9 @@ def test_goal_tools_are_registered_with_scopes_and_annotations(server: Any) -> N
             return (await client.list_tools()).tools
 
     tools = {t.name: t for t in asyncio.run(listing())}
-    assert set(tools) == TOOLS | {"check_in", "get_progress", "weekly_review"}
+    assert set(tools) == TOOLS | {"check_in", "get_progress", "weekly_review", "safety_check"}
     assert unprotected_tools(server) == []
-    for name in TOOLS - {"ping"}:
+    for name in (TOOLS | {"safety_check"}) - {"ping"}:
         assert tools[name].outputSchema is not None
         assert tools[name].annotations.readOnlyHint is (name not in WRITE)  # type: ignore[union-attr]
     assert tools["archive_goal"].annotations.destructiveHint is True  # type: ignore[union-attr]
