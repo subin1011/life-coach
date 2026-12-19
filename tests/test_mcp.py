@@ -12,7 +12,7 @@ from mcp.server.fastmcp import FastMCP
 from mcp.shared.memory import create_connected_server_and_client_session
 
 from lifecoach.api import create_app
-from lifecoach.auth import current_principal, local_principal, principal_scope
+from lifecoach.auth import ALL_SCOPES, current_principal, local_principal, principal_scope
 from lifecoach.errors import UnauthenticatedError
 from lifecoach.mcp import build_server, local
 from lifecoach.mcp.server import DEFAULT_INSTRUCTIONS, DEFAULT_NAME
@@ -71,6 +71,7 @@ def test_local_main_serves_stdio(monkeypatch: pytest.MonkeyPatch) -> None:
     def fake_run(_self: FastMCP, transport: str) -> None:
         calls.append(transport)
         seen.append(current_principal().user_id)
+        assert current_principal().scopes == ALL_SCOPES
 
     monkeypatch.setattr(FastMCP, "run", fake_run)
     monkeypatch.setenv("LIFECOACH_LOCAL_USER_ID", "solo")

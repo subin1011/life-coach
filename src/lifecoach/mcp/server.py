@@ -2,13 +2,17 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass
+from typing import Any
 
 from mcp.server.auth.provider import TokenVerifier
 from mcp.server.auth.settings import AuthSettings
 from mcp.server.fastmcp import FastMCP
 from mcp.server.transport_security import TransportSecuritySettings
 from mcp.types import ToolAnnotations
+
+from lifecoach.auth.scopes import declared_scope, public_tool
 
 DEFAULT_NAME = "lifecoach"
 DEFAULT_INSTRUCTIONS = "Life Coach: SMART goals, milestones, and accountability."
@@ -23,9 +27,31 @@ class HttpAuth:
     verifier: TokenVerifier
 
 
+@public_tool
 def ping() -> str:
     """Check that the Life Coach server is reachable. Returns the text ``pong``."""
     return "pong"
+
+
+def add_tool(
+    server: FastMCP, fn: Callable[..., Any], *, annotations: ToolAnnotations | None = None
+) -> None:
+    """Register ``fn`` as a tool, refusing one that declared no authorization.
+
+    ``fn`` must be decorated with ``requires_scope(...)`` or ``public_tool`` (see
+    ``lifecoach.auth.scopes``), so every tool states who may call it.
+    """
+    if declared_scope(fn) is None:
+        raise ValueError(
+            f"Tool {fn.__name__!r} must declare its scope with @requires_scope or @public_tool."
+        )
+    server.add_tool(fn, annotations=annotations)
+
+
+def unprotected_tools(server: FastMCP) -> list[str]:
+    """Names of registered tools that declared no authorization (should always be empty)."""
+    tools = server._tool_manager.list_tools()  # noqa: SLF001
+    return sorted(tool.name for tool in tools if declared_scope(tool.fn) is None)
 
 
 def build_server(
@@ -67,7 +93,8 @@ def build_server(
         auth=auth.settings if auth else None,
         token_verifier=auth.verifier if auth else None,
     )
-    server.add_tool(
+    add_tool(
+        server,
         ping,
         annotations=ToolAnnotations(readOnlyHint=True, idempotentHint=True, openWorldHint=False),
     )
