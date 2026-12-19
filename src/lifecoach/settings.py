@@ -72,6 +72,10 @@ class Settings(BaseSettings):
     # Explicit, local-only escape hatch: serve /mcp without authentication.
     mcp_auth_disabled: bool = False
 
+    # Per-user tool-call budget for the remote endpoint (sliding window, in-process).
+    rate_limit_calls: int = Field(default=60, ge=1, le=100000)
+    rate_limit_window_seconds: int = Field(default=60, ge=1, le=86400)
+
     @field_validator("local_user_id")
     @classmethod
     def _safe_local_user_id(cls, value: str) -> str:

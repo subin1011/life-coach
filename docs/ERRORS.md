@@ -12,7 +12,7 @@ rename or reuse one, only add.
 | `VALIDATION_FAILED` | `ValidationFailedError` | Input is invalid, e.g. a goal that is not SMART; `issues` lists each problem | `add_goal` |
 | `FORBIDDEN` | `ForbiddenError` | Authenticated but not allowed | `Principal.require_scope` (T09); every tool declares a scope via `@requires_scope` (T11, [IdP setup](IDP_SETUP.md)) |
 | `UNAUTHENTICATED` | `UnauthenticatedError` | No valid credentials | `current_principal()` with no principal (T09); missing/invalid bearer token on `/mcp` (HTTP 401, T10) |
-| `RATE_LIMITED` | `RateLimitedError` | Usage limit exceeded | reserved: limits (T13) |
+| `RATE_LIMITED` | `RateLimitedError` | Usage limit exceeded | Every tool call on `/mcp`: per-user sliding window, `LIFECOACH_RATE_LIMIT_CALLS` per `LIFECOACH_RATE_LIMIT_WINDOW_SECONDS` (T13); `retry_after_seconds` on the exception |
 | `STORE_NOT_CONFIGURED` | `StoreNotConfiguredError` | The requested store (e.g. cloud) has no backend configured | `StoreRegistry.get` for an unregistered kind (cloud until `postgres_factory` is registered) |
 | `CONFLICT` | `ConflictError` | Stale version or duplicate write | `Repository.save_goal`: stale `updated_at`, or an id that already exists (T08); idempotency keys follow in T18 |
 

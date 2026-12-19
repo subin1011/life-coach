@@ -12,12 +12,15 @@ from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from lifecoach import __version__
+from lifecoach.audit import AuditSink
 from lifecoach.auth.oauth import verifier_from_settings
 from lifecoach.auth.users import UserDirectory
 from lifecoach.db import get_session, make_engine, make_session_factory
+from lifecoach.mcp.guardrails import Guardrails
 from lifecoach.mcp.server import HttpAuth, build_server, unprotected_tools
+from lifecoach.ratelimit import SlidingWindowRateLimiter
 from lifecoach.settings import Settings, get_settings
-from lifecoach.storage.postgres import PostgresUserDirectory
+from lifecoach.storage.postgres import PostgresAuditSink, PostgresUserDirectory
 
 PROTECTED_RESOURCE_PATH = "/.well-known/oauth-protected-resource"
 
@@ -31,6 +34,7 @@ def create_app(
     *,
     token_verifier: TokenVerifier | None = None,
     users: UserDirectory | None = None,
+    audit: AuditSink | None = None,
 ) -> FastAPI:
     """Build the app. ``settings``, ``token_verifier`` and ``users`` are injectable for tests.
 
@@ -40,10 +44,16 @@ def create_app(
     """
     active = settings or get_settings()
     auth = _auth_for(active, token_verifier, users)
+    if audit is None and auth is not None and token_verifier is None and users is None:
+        audit = PostgresAuditSink(make_session_factory(make_engine(active)))
     mcp_server = build_server(
         allowed_hosts=active.mcp_allowed_hosts,
         allowed_origins=active.mcp_allowed_origins,
         auth=auth,
+        guardrails=Guardrails(
+            SlidingWindowRateLimiter(active.rate_limit_calls, active.rate_limit_window_seconds),
+            audit,
+        ),
     )
 
     @asynccontextmanager

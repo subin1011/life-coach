@@ -66,9 +66,20 @@ class ValidationFailedError(CoachError):
 
 
 class RateLimitedError(CoachError):
-    """The caller exceeded a usage limit."""
+    """The caller exceeded a usage limit; ``retry_after_seconds`` says when to try again."""
 
     code = ErrorCode.RATE_LIMITED
+
+    def __init__(
+        self,
+        message: str,
+        issues: list[str] | None = None,
+        *,
+        retry_after_seconds: int | None = None,
+    ) -> None:
+        """Keep the message, optional details and an optional retry hint."""
+        super().__init__(message, issues)
+        self.retry_after_seconds = retry_after_seconds
 
 
 class ConflictError(CoachError):
