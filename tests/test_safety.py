@@ -178,7 +178,7 @@ def test_instructions_mention_safety_check_and_stay_short() -> None:
     assert len(COACHING_FLOW) <= 2000
 
 
-BUILTIN_KEYS = ["career", "finance", "fitness"]
+BUILTIN_KEYS = ["career", "finance", "fitness", "relationships"]
 
 
 def test_user_packs_cannot_take_reserved_safety_names(tmp_path: Path) -> None:
