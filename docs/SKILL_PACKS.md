@@ -80,3 +80,6 @@ same category already applies.
 - `finance` (T40): budgeting, saving and debt habits, money goals and check-ins. It names no
   investments, loans or tax positions and sends those questions to a qualified adviser. Tests check
   that every section passes `safety_check` with only the standing finance note.
+- `finance` (T40): budgeting, saving and debt habits, money goals and check-ins. It names no
+  investments, loans or tax positions and sends those questions to a qualified adviser. Tests check
+  that every section passes `safety_check` with only the standing finance note.
