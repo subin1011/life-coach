@@ -164,3 +164,15 @@ def test_explicit_source_beats_preference_and_bad_source_fails(tmp_path: Path) -
         factory(source="cloud")
         with pytest.raises(ValidationFailedError):
             factory(source="mars")
+
+
+def test_explicit_source_ignores_a_corrupt_preference(tmp_path: Path) -> None:
+    factory, _ = _factory(tmp_path)
+    (tmp_path / PREFERENCES_FILE).write_text("{broken")
+    with principal_scope(local_principal("me")):
+        factory(source="local")
+
+
+def test_stale_preference_error_names_the_file_to_reset() -> None:
+    with pytest.raises(StoreNotConfiguredError, match=PREFERENCES_FILE):
+        resolve_source(None, C, {L})
