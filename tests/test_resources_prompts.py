@@ -140,10 +140,12 @@ def test_lists_resources_templates_and_prompts(server: FastMCP) -> None:
         "lifecoach://domains",
         "lifecoach://goals",
         "lifecoach://guide/smart",
+        "lifecoach://packs",
     }
     assert {t.uriTemplate for t in templates.resourceTemplates} == {
         "lifecoach://goals/{goal_id}",
         "lifecoach://progress/{goal_id}",
+        "lifecoach://packs/{key}",
     }
     by_name = {p.name: p for p in prompts.prompts}
     assert set(by_name) == {"set_goal", "check_in", "weekly_review", "break_down_goal"}
@@ -316,3 +318,12 @@ def test_unexpected_failures_do_not_leak_details(
     message = failure(server, FULL, lambda c: c.read_resource(AnyUrl("lifecoach://goals")))
     assert "hunter2" not in message
     assert "Internal error" in message
+
+
+def test_drafts_are_hidden_from_the_goal_resources(server: FastMCP, tmp_path: Path) -> None:
+    gid = make_goal(server)["id"]
+    (path,) = tmp_path.glob("users/*/goals.json")
+    path.write_text(path.read_text().replace('"state": "formatted"', '"state": "draft"'))
+    assert read_json(server, FULL, "lifecoach://goals")["items"] == []
+    text = failure(server, FULL, lambda c: c.read_resource(AnyUrl(f"lifecoach://goals/{gid}")))
+    assert json.loads(text[text.index("{") : text.rindex("}") + 1])["code"] == "GOAL_NOT_FORMATTED"

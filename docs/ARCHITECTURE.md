@@ -3,6 +3,7 @@
 ```
 src/lifecoach/
   models.py        pure dataclasses (Goal, CheckIn, Domain, Milestone)
+  skillpacks/      skill pack format, loader and registry (docs/SKILL_PACKS.md, T36)
   domains/         DomainRegistry + builtin/*.json  (add a life area = add a JSON file)
   frameworks/      deterministic coaching logic: smart.py, breakdown.py, progress.py
   storage/         Repository (port) + LocalGoalStore (files) and PostgresRepository (adapters)
@@ -41,7 +42,9 @@ Decisions are recorded in [docs/adr](adr/README.md).
    (`check_in`, `get_progress`, `weekly_review` in `mcp/progress_tools.py`, T16; scopes `progress:read`/`progress:write`).
    Resources (`mcp/resources.py`, T17): `lifecoach://domains`, `lifecoach://goals`,
    `lifecoach://goals/{goal_id}` (`goals:read`), `lifecoach://progress/{goal_id}` (`progress:read`)
-   and the public `lifecoach://guide/smart`. Prompts (`mcp/prompts.py`): `set_goal`, `check_in`,
+   the public `lifecoach://guide/smart`, and the public skill pack resources `lifecoach://packs`,
+   `lifecoach://packs/{key}` (`mcp/pack_resources.py`, [Skill packs](SKILL_PACKS.md)).
+   Prompts (`mcp/prompts.py`): `set_goal`, `check_in`,
    `weekly_review`, `break_down_goal`; they name tools and embed no user data, so they are public.
    The server `instructions` (`mcp/guidance.py`) describe the coaching flow. Every tool, resource
    and prompt must declare its authorization (`unprotected_surfaces` is empty, checked at startup).
@@ -186,3 +189,12 @@ Reminders are content-free (D6): they hold a goal *id*, a channel and a short pl
 - **For T33 (push worker).** Deliver *claim, then send*: save `mark_sent(reminder, now)` first and
   send only if that save succeeds (a competing dispatcher gets `CONFLICT`: at-most-once). A
   cross-tenant due scan cannot go through RLS; it needs a dedicated dispatcher role, decided in T33.
+
+## Observability and log redaction (T53)
+
+`lifecoach/observability.py` configures one JSON-per-line handler on stderr (`LIFECOACH_LOG_LEVEL`).
+Code never logs tool arguments or goal content; as a safety net a `RedactingFilter` on the handler
+masks JWTs, bearer/basic credentials, URL passwords, e-mail addresses and the values of sensitive
+keys (token, password, secret, note, content, title...) in the message, `%` arguments, tracebacks
+and stack text. Each tool call binds the same request id used by its audit event, so a log line can
+be joined to its audit row. Metrics and tracing are out of scope.

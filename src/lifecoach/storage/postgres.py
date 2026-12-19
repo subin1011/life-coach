@@ -255,7 +255,9 @@ class PostgresRepository(Repository):
         served by ``goals_user_id_c_idx``.
         """
         order = GOALS.c.id.collate("C")
-        statement = select(GOALS).where(GOALS.c.user_id == self._user_id)
+        statement = select(GOALS).where(
+            GOALS.c.user_id == self._user_id, GOALS.c.state != GoalState.DRAFT.value
+        )
         if not query.include_archived:
             statement = statement.where(GOALS.c.state != GoalState.ARCHIVED.value)
         if query.status is not None:
