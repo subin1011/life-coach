@@ -107,6 +107,7 @@ def test_local_module_answers_initialize_and_tools_list_over_stdio(
         "archive_goal",
         "check_in",
         "check_smart",
+        "combined_progress",
         "create_goal",
         "create_reminder",
         "delete_my_data",

@@ -7,6 +7,7 @@ MCP host starts the process from an arbitrary working directory.
 
 from __future__ import annotations
 
+import functools
 import logging
 import os
 import sys
@@ -16,9 +17,11 @@ from pydantic import ValidationError
 
 from lifecoach.auth import local_principal, principal_scope
 from lifecoach.auth.scopes import ALL_SCOPES
+from lifecoach.cloud_client import cloud_reader_from_settings
 from lifecoach.config import data_dir
 from lifecoach.domains import DomainRegistry
 from lifecoach.errors import CoachError
+from lifecoach.mcp.combined_tools import register_combined_tools
 from lifecoach.mcp.guidance import COACHING_FLOW
 from lifecoach.mcp.reminder_tools import reminder_service_factory_for
 from lifecoach.mcp.server import build_server
@@ -26,7 +29,7 @@ from lifecoach.observability import configure_logging
 from lifecoach.routing import SourcePreferenceStore, routed_service_factory
 from lifecoach.settings import get_settings
 from lifecoach.skillpacks import PackRegistry
-from lifecoach.storage import StoreRegistry, local_reminder_factory
+from lifecoach.storage import StoreKind, StoreRegistry, local_reminder_factory
 
 LOCAL_NAME = "lifecoach-local"
 LOCAL_INSTRUCTIONS = (
@@ -82,6 +85,11 @@ def main() -> int:
             service_factory=factory,
             reminder_service_factory=reminder_service_factory_for(local_reminder_factory(root)),
             packs=PackRegistry(root / "packs"),
+        )
+        register_combined_tools(
+            server,
+            local_service=functools.partial(factory, source=StoreKind.LOCAL),
+            cloud=cloud_reader_from_settings(settings),
         )
     except (LocalServerError, ValidationError, CoachError) as error:
         print(f"lifecoach-mcp-local: {error}", file=sys.stderr)
