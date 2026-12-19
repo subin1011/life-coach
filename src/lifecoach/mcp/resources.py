@@ -96,12 +96,12 @@ def register_resources(
 
     @_requires_scope(GOALS_READ)
     def goals() -> str:
-        """The user's active and paused goals, oldest first (archived goals are left out)."""
+        """The user's active and paused goals, oldest first (archived goals and drafts left out)."""
         return service_factory().list_goals().model_dump_json()
 
     @_requires_scope(GOALS_READ)
     def goal(goal_id: str) -> str:
-        """One goal by id."""
+        """One goal by id (a draft fails with GOAL_NOT_FORMATTED)."""
         return service_factory().get_goal(goal_id).model_dump_json()
 
     @_requires_scope(PROGRESS_READ)

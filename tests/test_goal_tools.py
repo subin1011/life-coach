@@ -244,3 +244,25 @@ def test_plan_milestones_works_for_a_paused_goal(server: Any) -> None:
     call(server, FULL, "update_goal", {"goal_id": goal["id"], "status": "paused"})
     paused = call(server, FULL, "plan_milestones", {"goal_id": goal["id"]})
     assert paused.isError is False
+
+
+def draft_it(tmp_path: Path, goal_id: str) -> None:
+    """Flip a stored goal to the draft state, as a half-finished formatter run would leave it."""
+    (path,) = tmp_path.glob("users/*/goals.json")
+    rows = json.loads(path.read_text())
+    for row in rows:
+        if row["id"] == goal_id:
+            row["state"] = "draft"
+    path.write_text(json.dumps(rows))
+
+
+@pytest.mark.parametrize("name", ["get_goal", "archive_goal"])
+def test_a_draft_is_refused_with_the_format_gate_code(
+    server: Any, tmp_path: Path, name: str
+) -> None:
+    goal = make(server)
+    draft_it(tmp_path, goal["id"])
+    result = call(server, FULL, name, {"goal_id": goal["id"]})
+    assert result.isError is True
+    assert "GOAL_NOT_FORMATTED" in result.content[0].text
+    assert call(server, FULL, "list_goals").structuredContent["items"] == []

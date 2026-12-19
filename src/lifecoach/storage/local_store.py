@@ -108,6 +108,11 @@ class LocalGoalStore(Repository):
         """One complete goal by id, or ``None`` (a draft or a miss)."""
         return next((g for g in self.list_goals() if g.id == goal_id), None)
 
+    def is_draft(self, goal_id: str) -> bool:
+        """Whether ``goal_id`` is stored in the ``draft`` state (complete or not)."""
+        found = self.get(goal_id)
+        return found is not None and found.state is GoalState.DRAFT
+
     def query_goals(self, query: GoalQuery) -> GoalPage:
         """Filter, sort by id (the file is in insertion order) and cut one page."""
         found = sorted((g for g in self.list_goals() if query.matches(g)), key=lambda g: g.id)
