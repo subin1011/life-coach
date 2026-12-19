@@ -184,8 +184,7 @@ def test_user_packs_cannot_take_reserved_safety_names(tmp_path: Path) -> None:
     make_pack(user, "safety-core")
     make_pack(user, "safetyish")
     registry = PackRegistry(user)
-    assert [p.key for p in registry.all()][-1] == "safetyish"
-    assert "safety" not in {p.key for p in registry.all()}
+    assert {p.key for p in registry.all()} - {"finance"} == {"safetyish"}
     assert {(p.pack, p.reason) for p in registry.problems} == {
         ("safety", "reserved for built-in packs"),
         ("safety-core", "reserved for built-in packs"),

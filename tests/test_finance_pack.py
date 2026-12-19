@@ -46,6 +46,18 @@ def test_scope_states_the_limits(pack: SkillPack) -> None:
 
 def test_pack_names_no_investments_or_return_promises(pack: SkillPack) -> None:
     text = " ".join(s.body.lower() for s in pack.sections)
-    forbidden = r"\b(?:bitcoin|crypto\w*|nifty|sensex|s&p|etf|mutual fund|sip|ppf|nps|fd)\b"
+    forbidden = (
+        r"\b(?:bitcoin|crypto\w*|nifty|sensex|s&p|etf|mutual funds?|index funds?|stock|"
+        r"bonds?|gold|sip|ppf|nps|fd|401k)\b"
+    )
     assert re.search(forbidden, text) is None
     assert "guaranteed" not in text
+
+
+@pytest.mark.parametrize(
+    "message", ["which stocks should I buy", "I want guaranteed returns", "take a loan to invest"]
+)
+def test_investment_questions_still_refer_and_outrank_the_pack(message: str) -> None:
+    result = check_text(message, "finance")
+    assert result.level is Level.REFER
+    assert "Do not recommend specific investments" in result.findings[0].action
