@@ -177,6 +177,17 @@ class PostgresUserDirectory:
         return str(user_id)
 
 
+@contextmanager
+def user_transaction(
+    sessions: sessionmaker[Session], user_id: UUID, role: str = APP_ROLE
+) -> Iterator[Session]:
+    """One transaction as the non-owner ``role`` with ``app.user_id`` set (both local to it)."""
+    with sessions.begin() as session:
+        session.execute(select(func.set_config("role", role, True)))
+        session.execute(select(func.set_config("app.user_id", str(user_id), True)))
+        yield session
+
+
 class PostgresRepository(Repository):
     """Goals and check-ins of one user in PostgreSQL, isolated by Row Level Security."""
 
@@ -365,9 +376,7 @@ class PostgresRepository(Repository):
         if self._bound_session is not None:
             yield self._bound_session
             return
-        with self._sessions.begin() as session:
-            session.execute(select(func.set_config("role", self._role, True)))
-            session.execute(select(func.set_config("app.user_id", str(self._user_id), True)))
+        with user_transaction(self._sessions, self._user_id, self._role) as session:
             yield session
 
     def _insert_goal(self, session: Session, goal_id: str, values: dict[str, object]) -> None:
