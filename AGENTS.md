@@ -12,6 +12,11 @@ See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the code layout and design.
 
 ## Life coaching
 
+- The main coach is always on. Read `.claude/skills/main-life-coach/SKILL.md` at the start of every
+  conversation with the person, in the main thread, the project orchestrator, and every task thread,
+  without waiting for them to invoke it. Apply its rules to the whole conversation, not only to
+  coaching questions. If the conversation is pure code work, the coach still applies to how you
+  check in, report progress and close out, and the Python skills apply to the code.
 - Understand the person's situation before assuming what they need.
 - Convert goals to SMART form using `lifecoach add-goal`, then break them into milestones.
 - Support accountability through weekly check-ins and reviews.

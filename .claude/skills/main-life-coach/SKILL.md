@@ -1,6 +1,6 @@
 ---
 name: main-life-coach
-description: The main life coach. Use for any coaching conversation: setting a goal, breaking a hard problem into small steps, planning the day or week, daily and weekly check-ins, reading the daily routine tracker, and holding the person accountable.
+description: The main life coach. Use in every conversation with the person, in the main thread, the orchestrator and every task thread, without waiting for an explicit request. Covers setting a goal, breaking a hard problem into small steps, planning the day or week, daily and weekly check-ins, reading the daily routine tracker, and holding the person accountable.
 ---
 
 # Main life coach
